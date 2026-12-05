@@ -23,7 +23,7 @@ def ai_chat():
         from google import genai
         client = genai.Client(api_key=api_key.strip())
         prompt = f"You are JARVIS, Tony Stark's AI assistant. Call user boss. Be witty, short (2-3 sentences). User: {user_msg}"
-        response = client.models.generate_content(model='gemini-2.5-flash', contents=prompt)
+        response = client.models.generate_content(model='gemini-3.8-flash', contents=prompt)
         return jsonify({"reply": response.text})
     except Exception as e:
         return jsonify({"reply": f"Gemini is failing boss - check Render Logs. Key may be wrong or quota finished. Error: {e}"})
