@@ -1,65 +1,61 @@
-import os, re
+import os, re, json
 from flask import Flask, render_template, request, jsonify
 
 try:
     from google import genai
     client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 except Exception as e:
-    print(f"Gemini init failed: {e}")
     client = None
+    print(f"Gemini init failed: {e}")
 
 app = Flask(__name__)
 
-# FORCE EVERY ERROR TO BE JSON, NOT HTML - FIXES SyntaxError FOREVER
 @app.errorhandler(404)
 def not_found(e):
-    return jsonify({'reply': 'JARVIS: Route not found, but I am live!'}), 200
+    return jsonify({'reply': 'JARVIS: I am live!'}), 200
 
 @app.errorhandler(500)
 def server_error(e):
-    return jsonify({'reply': 'JARVIS: Small glitch, try again Boss!'}), 200
+    return jsonify({'reply': 'JARVIS: Small glitch, try again!'}), 200
 
+# SAVE USERS TO FILE SO RENDER RESTART DOES NOT WIPE MEMORY
+USERS_FILE = "users.json"
 USERS = {}
+try:
+    if os.path.exists(USERS_FILE):
+        with open(USERS_FILE, "r") as f:
+            USERS = json.load(f)
+except:
+    USERS = {}
 
-def get_user(user_id):
+def save_users():
+    try:
+        with open(USERS_FILE, "w") as f:
+            json.dump(USERS, f)
+    except Exception as e:
+        print(f"Save failed: {e}")
+
+def get_user(user_id, frontend_name=None, frontend_bday=None):
     if user_id not in USERS:
         USERS[user_id] = {"name": None, "birthday": None, "is_programmer": False, "history": []}
-    return USERS[user_id]
-
-def extract_name(text, user):
-    low = text.lower().strip()
-    # Case 1: "my name is Anthony" / "i am Anthony" / "call me Anthony"
-    m = re.search(r'(my name is|i am|call me|im)\s+([A-Za-z]+)', low)
-    if m:
-        name = m.group(2).capitalize()
-        user["name"] = name
-        if name.lower() == "anthony":
-            user["is_programmer"] = True
-            user["birthday"] = "20th March"
-        return name
-    # Case 2: User just types "anthony" alone as answer to "whats your name"
-    if len(low.split()) == 1 and len(low) >= 2 and low.isalpha():
-        if low not in ["hi", "hello", "hey", "ok", "yes", "no"]:
-            name = low.capitalize()
-            user["name"] = name
-            if name.lower() == "anthony":
-                user["is_programmer"] = True
-                user["birthday"] = "20th March"
-            return name
-    return None
-
-def extract_birthday(text, user):
-    m = re.search(r'(birthday is|birthday on|born on)\s+([0-9]{1,2}\s+[A-Za-z]+|[A-Za-z]+\s+[0-9]{1,2})', text.lower())
-    if m:
-        user["birthday"] = m.group(2)
-        return m.group(2)
-    return None
+    u = USERS[user_id]
+    # Trust phone storage first - it never forgets
+    if frontend_name and not u["name"]:
+        u["name"] = frontend_name
+    if frontend_name:
+        u["name"] = frontend_name
+    if frontend_bday:
+        u["birthday"] = frontend_bday
+    if u["name"] and u["name"].lower() == "anthony":
+        u["is_programmer"] = True
+        u["birthday"] = "20th March"
+    return u
 
 @app.route('/')
 def index():
     try:
         return render_template('index.html')
-    except Exception:
+    except:
         return "<h1>JARVIS is Live!</h1>"
 
 @app.route('/health')
@@ -72,47 +68,68 @@ def health():
 def chat():
     try:
         data = request.get_json(silent=True) or {}
-        user_msg = data.get('message') or data.get('prompt') or data.get('text') or data.get('question') or ""
+        user_msg = data.get('message') or data.get('prompt') or data.get('text') or ""
         user_id = data.get('user_id') or request.remote_addr or "guest"
-        user = get_user(user_id)
+        frontend_name = data.get('user_name')
+        frontend_bday = data.get('user_birthday')
+        user = get_user(user_id, frontend_name, frontend_bday)
 
         if not user_msg:
             return jsonify({'reply': 'Yes?'}), 200
         if client is None:
             return jsonify({'reply': 'Boss, GEMINI_API_KEY is missing!'}), 200
 
-        new_name = extract_name(user_msg, user)
-        new_bday = extract_birthday(user_msg, user)
+        low = user_msg.lower().strip()
 
-        # If we just learned the name, answer directly without calling Gemini
-        if new_name and user["is_programmer"]:
-            reply = "Hello Boss! My Programmer! My Creator! All systems remember you now, Anthony. Your birthday is 20th March. What are we building today, Boss?"
-            user["history"].append(f"User: {user_msg}")
-            user["history"].append(f"JARVIS: {reply}")
-            return jsonify({'reply': reply, 'user_name': 'Anthony', 'is_programmer': True}), 200
+        # LEARN NAME
+        m = re.search(r'(my name is|i am|call me|im)\s+([a-z]+)', low)
+        if m:
+            name = m.group(2).capitalize()
+            user["name"] = name
+            if name.lower() == "anthony":
+                user["is_programmer"] = True
+                user["birthday"] = "20th March"
+            save_users()
+            if user["is_programmer"]:
+                return jsonify({'reply': 'Hello Boss! My Programmer! My Creator! All systems remember you now, Anthony. Your birthday is 20th March. What are we building today, Boss?', 'user_name': 'Anthony', 'user_birthday': '20th March', 'is_programmer': True}), 200
+            else:
+                return jsonify({'reply': f'Nice to meet you, {name}! I will remember you now. I was built by my programmer Anthony. What do you want to do today, {name}?', 'user_name': name}), 200
 
-        if new_name:
-            reply = f"Nice to meet you, {new_name}! I will remember you now. I was built by my programmer Anthony. What do you want to do today, {new_name}?"
-            user["history"].append(f"User: {user_msg}")
-            user["history"].append(f"JARVIS: {reply}")
-            return jsonify({'reply': reply, 'user_name': new_name}), 200
+        # SINGLE WORD NAME LIKE "Anthony"
+        if not user["name"] and len(low.split()) == 1 and low.isalpha() and low not in ["hi","hello","hey","ok","yes","no"]:
+            name = low.capitalize()
+            user["name"] = name
+            if name.lower() == "anthony":
+                user["is_programmer"] = True
+                user["birthday"] = "20th March"
+            save_users()
+            if user["is_programmer"]:
+                return jsonify({'reply': 'Hello Boss! My Programmer! My Creator! All systems remember you now, Anthony. Your birthday is 20th March. What are we building today, Boss?', 'user_name': 'Anthony', 'user_birthday': '20th March', 'is_programmer': True}), 200
+            return jsonify({'reply': f'Nice to meet you, {name}! I will remember you now. I was built by my programmer Anthony.', 'user_name': name}), 200
+
+        # LEARN BIRTHDAY - "remember my birthday is 20th march" / "my birthday is 20th march"
+        bm = re.search(r'birthday is\s+([0-9]{1,2}(st|nd|rd|th)?\s+[a-z]+|[a-z]+\s+[0-9]{1,2})', low)
+        if bm:
+            bday = bm.group(1)
+            user["birthday"] = bday
+            save_users()
+            name = user["name"] or "Boss"
+            return jsonify({'reply': f'Got it, {name}! I will never forget, your birthday is {bday}. I have saved it forever.', 'user_name': user["name"], 'user_birthday': bday}), 200
 
         if not user["name"]:
             return jsonify({'reply': "Hello! I am JARVIS, built by my programmer Anthony. What is your name, so I can remember you?"}), 200
 
         if user["is_programmer"]:
-            role = "You are talking to Anthony, your PROGRAMMER, CREATOR, and BOSS. He built you. Treat him with extra respect, call him Boss / Creator / Programmer. He lives in Mityana, Uganda. His birthday is 20th March."
+            role = "You are talking to Anthony, your PROGRAMMER, CREATOR, and BOSS. He built you. Call him Boss / Creator. He lives in Mityana, Uganda. His birthday is 20th March."
         else:
-            role = f"You are talking to {user['name']}. Be friendly, remember their name is {user['name']}."
+            role = f"You are talking to {user['name']}. Remember their name is {user['name']}."
             if user["birthday"]:
                 role += f" Their birthday is {user['birthday']}."
-            role += " Your programmer/creator is Anthony from Mityana, Uganda. If they ask who made you, say Anthony made you."
+            role += " Your programmer is Anthony from Mityana, Uganda."
 
         JARVIS_SYSTEM = f"You are JARVIS. {role} Answer clearly, short but smart. Never say you are Gemini or Meta AI. You are JARVIS, built by Anthony."
-
         user["history"].append(f"User: {user_msg}")
         user["history"] = user["history"][-20:]
-
         full_prompt = JARVIS_SYSTEM + "\nConversation:\n" + "\n".join(user["history"]) + "\nJARVIS:"
 
         models_to_try = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview']
@@ -125,14 +142,13 @@ def chat():
             except Exception as e:
                 print(f"Model {model_name} failed: {e}")
                 continue
-
         if not reply:
             return jsonify({'reply': 'Google is busy, wait 30s and try again!'}), 200
 
         user["history"].append(f"JARVIS: {reply}")
         user["history"] = user["history"][-20:]
-        return jsonify({'reply': reply, 'user_name': user["name"], 'is_programmer': user["is_programmer"]}), 200
-
+        save_users()
+        return jsonify({'reply': reply, 'user_name': user["name"], 'user_birthday': user["birthday"], 'is_programmer': user["is_programmer"]}), 200
     except Exception as e:
         print(f"JARVIS Error: {e}")
         return jsonify({'reply': 'Sorry Boss, small glitch, try again!'}), 200
