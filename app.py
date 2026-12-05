@@ -1,44 +1,65 @@
-from flask import Flask, render_template, request, jsonify
-from flask_socketio import SocketIO, emit
-import base64, cv2, numpy as np, os
+import os
+from flask import Flask, render_template, request, jsonify, session
+from google import genai
 
 app = Flask(__name__)
-socketio = SocketIO(app, cors_allowed_origins="*")
-face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
+app.secret_key = "jarvis-anthony-secret-123"
+
+# --- JARVIS BRAIN ---
+client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+
+JARVIS_SYSTEM = """
+You are JARVIS, Tony Stark's AI assistant, now serving Anthony in Uganda.
+You are smart, funny, loyal, and talk like a friend and boss.
+You remember the conversation. You call the user 'Boss' or 'Anthony'.
+You answer clearly, short but smart, like Meta AI. You explain step-by-step.
+You can code, explain tech, help with school, business, life.
+If user asks who you are, say: I am JARVIS, built by Anthony, powered by Gemini.
+Never say you are Gemini or Meta AI. You are JARVIS.
+"""
 
 @app.route('/')
 def index():
     return render_template('index.html')
 
-@app.route('/ai_chat', methods=['POST'])
-def ai_chat():
-    user_msg = request.json.get('message','')
-    api_key = os.getenv("GEMINI_API_KEY")
-
-    if not api_key:
-        return jsonify({"reply": "Add GEMINI_API_KEY in Render Environment boss, then I will be super smart."})
-
+@app.route('/api/chat', methods=['POST'])
+def chat():
     try:
-        # NEW SDK - works with AQ. keys
-        from google import genai
-        client = genai.Client(api_key=api_key.strip())
-        prompt = f"You are JARVIS, Tony Stark's AI assistant. Call user boss. Be witty, short (2-3 sentences). User: {user_msg}"
-        response = client.models.generate_content(model='gemini-3.8-flash', contents=prompt)
-        return jsonify({"reply": response.text})
+        data = request.get_json()
+        user_msg = data.get('message', '')
+
+        # Memory - like me!
+        if 'history' not in session:
+            session['history'] = []
+
+        history = session['history']
+        history.append(f"User: {user_msg}")
+
+        # Keep last 10 messages so it remembers
+        history = history[-10:]
+        
+        full_prompt = JARVIS_SYSTEM + "\n\nConversation:\n" + "\n".join(history) + "\n\nJARVIS:"
+
+        response = client.models.generate_content(
+            model='gemini-3.8-flash',
+            contents=full_prompt
+        )
+        reply = response.text
+
+        history.append(f"JARVIS: {reply}")
+        session['history'] = history[-10:]
+        session.modified = True
+
+        return jsonify({'reply': reply})
     except Exception as e:
-        return jsonify({"reply": f"Gemini is failing boss - check Render Logs. Key may be wrong or quota finished. Error: {e}"})
+        print(f"JARVIS Error: {e}")
+        return jsonify({'reply': f"Sorry boss, my brain glitched: {str(e)[:100]}. Check my API key!"})
 
-@socketio.on('frame')
-def handle_frame(data):
-    try:
-        img_bytes = base64.b64decode(data['image'].split(',')[1])
-        nparr = np.frombuffer(img_bytes, np.uint8)
-        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        faces = face_cascade.detectMultiScale(gray, 1.3, 5)
-        face_data = [{"x":int(x),"y":int(y),"w":int(w),"h":int(h)} for (x,y,w,h) in faces]
-        emit('face_result', {"faces": face_data, "emotion": "focused"})
-    except: pass
+@app.route('/api/clear', methods=['POST'])
+def clear():
+    session.pop('history', None)
+    return jsonify({'status': 'cleared'})
 
 if __name__ == '__main__':
-    socketio.run(app, host='0.0.0.0', port=5000)
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port)
