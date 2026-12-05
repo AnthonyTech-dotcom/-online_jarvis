@@ -2,62 +2,64 @@
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JARVIS</title>
+<title>JARVIS - Anthony</title>
 <link rel="icon" href="/static/jarvis.png">
 <style>
-*{box-sizing:border-box}
-body{margin:0;font-family:Arial;background:#ece5dd}
-.header{background:#075e54;color:#fff;padding:10px 12px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:10}
-.avatar{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#25d366;display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden}
+body{background:#0a0a0a;color:#fff;font-family:Arial;margin:0;padding:10px}
+.header{display:flex;align-items:center;gap:12px;max-width:700px;margin:auto;padding:10px 0}
+.avatar{width:55px;height:55px;border-radius:50%;overflow:hidden;background:#00d4ff;display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0;border:2px solid #00d4ff}
 .avatar img{width:100%;height:100%;object-fit:cover}
-.header b{font-size:17px}
-.header small{color:#d0f0da}
-#chat{padding:10px;padding-bottom:90px;min-height:80vh;background-color:#ece5dd}
-.msg{max-width:80%;padding:8px 12px;border-radius:8px;margin:6px 0;font-size:15px;line-height:1.4;box-shadow:0 1px 1px #ccc;word-wrap:break-word}
-.me{background:#dcf8c6;margin-left:auto;border-top-right-radius:0}
-.jarvis{background:#fff;margin-right:auto;border-top-left-radius:0}
-.time{font-size:10px;color:#888;text-align:right;margin-top:4px}
-#box{position:fixed;bottom:0;left:0;right:0;background:#f0f0f0;padding:8px;display:flex;gap:6px}
-input{flex:1;padding:12px;border-radius:25px;border:none;font-size:15px;outline:none}
-button{width:50px;height:50px;border-radius:50%;background:#25d366;border:none;color:#fff;font-size:22px}
+.header h1{color:#00d4ff;margin:0;font-size:24px}
+.header p{margin:0;color:#aaa;font-size:13px}
+#chat{max-width:700px;margin:auto;height:70vh;overflow-y:auto;border:1px solid #333;padding:10px;border-radius:10px;background:#111}
+.user{text-align:right;color:#00d4ff;margin:8px}
+.jarvis{text-align:left;color:#fff;margin:8px;background:#222;padding:10px;border-radius:8px;line-height:1.5}
+.time{font-size:10px;color:#888;margin-top:4px}
+#box{max-width:700px;margin:10px auto;display:flex;gap:5px}
+input{flex:1;padding:12px;border-radius:8px;border:none;font-size:16px;background:#222;color:#fff;outline:none}
+button{padding:12px 20px;background:#00d4ff;border:none;border-radius:8px;font-weight:bold;cursor:pointer}
 </style>
 </head>
 <body>
 <div class="header">
-<div class="avatar"><img src="/static/jarvis.png" onerror="this.style.display='none';this.parentElement.innerHTML='🤖';"> </div>
-<div><b>J.A.R.V.I.S</b><br><small>online • built by Anthony</small></div>
+<div class="avatar"><img src="/static/jarvis.png" onerror="this.style.display='none';this.parentElement.innerHTML='🤖';"></div>
+<div><h1>J.A.R.V.I.S</h1><p>online • built by Anthony • Mityana</p></div>
 </div>
-<div id="chat"><div class="msg jarvis">Hello! I'm JARVIS, built by my programmer Anthony. What's your name?<div class="time">now</div></div></div>
-<div id="box"><input id="msg" placeholder="Message" onkeypress="if(event.key==='Enter') send()"><button onclick="send()">➤</button></div>
+<div id="chat"><div class="jarvis">Hello Boss. All systems are online and running smooth here in Mityana. What are we tackling today—code, business, or taking over the world?<div class="time">now</div></div></div>
+<div id="box">
+<input id="msg" placeholder="Ask Jarvis anything..." onkeypress="if(event.key==='Enter') send()">
+<button onclick="send()">Send</button>
+</div>
 <script>
 let user_id = localStorage.getItem('jarvis_user_id');
-if(!user_id){ user_id = 'user_' + Date.now() + '_' + Math.random().toString(36).slice(2,6); localStorage.setItem('jarvis_user_id', user_id); }
+if(!user_id){ user_id='user_'+Date.now()+'_'+Math.random().toString(36).slice(2,6); localStorage.setItem('jarvis_user_id', user_id); }
 function getTime(){ let d=new Date(); return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0'); }
 async function send(){
   let input=document.getElementById('msg');
   let text=input.value.trim();
   if(!text) return;
   let chat=document.getElementById('chat');
-  chat.innerHTML += `<div class="msg me">${text}<div class="time">${getTime()} ✓✓</div></div>`;
+  chat.innerHTML += `<div class="user">You: ${text}<div class="time">${getTime()}</div></div>`;
   input.value='';
   let loadId='load'+Date.now();
-  chat.innerHTML += `<div class="msg jarvis" id="${loadId}">typing...</div>`;
-  window.scrollTo(0,document.body.scrollHeight);
+  chat.innerHTML += `<div class="jarvis" id="${loadId}">JARVIS is thinking...</div>`;
+  chat.scrollTop=chat.scrollHeight;
   try{
     let res=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,user_id:user_id,user_name:localStorage.getItem('jarvis_name'),user_birthday:localStorage.getItem('jarvis_birthday')})});
+    if(!res.ok) throw new Error('Server sleeping');
     let txt=await res.text();
-    let data;
-    try{ data=JSON.parse(txt); }catch(e){ data={reply:txt}; }
+    if(txt.includes('Bad Gateway') || txt.includes('<!DOCTYPE')) throw new Error('Bad Gateway');
+    let data=JSON.parse(txt);
     document.getElementById(loadId).remove();
-    if(data.user_name){ localStorage.setItem('jarvis_name', data.user_name); }
-    if(data.user_birthday){ localStorage.setItem('jarvis_birthday', data.user_birthday); }
-    let reply=data.reply||data.response||'No reply';
-    chat.innerHTML += `<div class="msg jarvis">${reply}<div class="time">${getTime()}</div></div>`;
+    if(data.user_name) localStorage.setItem('jarvis_name', data.user_name);
+    if(data.user_birthday) localStorage.setItem('jarvis_birthday', data.user_birthday);
+    let reply=data.reply||'No reply';
+    chat.innerHTML += `<div class="jarvis">JARVIS: ${reply}<div class="time">${getTime()}</div></div>`;
   }catch(e){
-    document.getElementById(loadId).remove();
-    chat.innerHTML += `<div class="msg jarvis">Network glitch, try again Boss!<div class="time">${getTime()}</div></div>`;
+    let el=document.getElementById(loadId); if(el) el.remove();
+    chat.innerHTML += `<div class="jarvis">Boss, Render is waking up (it sleeps on free plan). Wait 30 seconds and send again! 💤<div class="time">${getTime()}</div></div>`;
   }
-  window.scrollTo(0,document.body.scrollHeight);
+  chat.scrollTop=chat.scrollHeight;
 }
 </script>
 </body>
