@@ -1,92 +1,54 @@
 <!DOCTYPE html>
 <html>
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>JARVIS Ultimate</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS</title>
 <style>
-*{box-sizing:border-box}
-body{background:#000;color:#0ff;font-family:Arial;text-align:center;padding:12px;margin:0}
-h1{font-size:clamp(22px,6vw,32px);text-shadow:0 0 20px #0ff}
-#face{width:clamp(100px,30vw,150px);height:clamp(100px,30vw,150px);border-radius:50%;object-fit:cover;box-shadow:0 0 30px #0ff,0 0 60px #0ff}
-#emo{color:#fff;font-size:18px}
-#box{max-width:650px;width:100%;margin:12px auto;background:#111;border:1px solid #0ff;border-radius:15px;padding:12px;height:55vh;max-height:55vh;overflow-y:auto;text-align:left;display:flex;flex-direction:column;gap:8px}
-.msg{margin:0;padding:10px 14px;border-radius:15px;max-width:80%;word-wrap:break-word;line-height:1.4}
-.user{background:#0ff;color:#000;align-self:flex-end}
-.jarvis{background:#033;color:#fff;align-self:flex-start}
-#controls{display:flex;gap:6px;max-width:650px;margin:0 auto;flex-wrap:wrap;justify-content:center}
-input{flex:1;min-width:180px;padding:12px;border-radius:20px;border:1px solid #0ff;background:#111;color:#fff}
-button{padding:12px 14px;border-radius:20px;border:none;background:#0ff;font-weight:bold;margin:3px;cursor:pointer}
-.active{background:#ff0}
-@media (max-width:600px){body{padding:6px}#box{height:60vh;max-height:60vh}input{width:100%}button{flex:1;font-size:14px;padding:10px}}
+body{background:#0a0a0a;color:#fff;font-family:Arial;margin:0;padding:10px}
+h1{color:#00d4ff;text-align:center}
+#chat{max-width:700px;margin:auto;height:70vh;overflow-y:auto;border:1px solid #333;padding:10px;border-radius:10px;background:#111}
+.user{text-align:right;color:#00d4ff;margin:8px}
+.jarvis{text-align:left;color:#fff;margin:8px;background:#222;padding:8px;border-radius:8px}
+#box{max-width:700px;margin:10px auto;display:flex;gap:5px}
+input{flex:1;padding:12px;border-radius:8px;border:none;font-size:16px}
+button{padding:12px 20px;background:#00d4ff;border:none;border-radius:8px;font-weight:bold}
 </style>
 </head>
 <body>
-<h1>JARVIS ULTIMATE</h1>
-<img id="face" src="/static/jarvis.png" alt="JARVIS">
-<p id="emo">Emotion: Neutral 🤖</p>
-<div id="box"></div>
-<div id="controls">
-<input id="inp" placeholder="Talk to JARVIS boss...">
+<h1>🤖 J.A.R.V.I.S</h1>
+<div id="chat"><div class="jarvis">Hello! I'm JARVIS, built by my programmer Anthony. What's your name?</div></div>
+<div id="box">
+<input id="msg" placeholder="Type here..." onkeypress="if(event.key==='Enter') send()">
 <button onclick="send()">Send</button>
-<button id="vbtn" onclick="toggleVoice()">🎤 VOICE TO VOICE: OFF</button>
 </div>
 <script>
-let voiceOn=false, recog=null, isSpeaking=false, lastJarvisReply="";
-let userName = localStorage.getItem('jarvis_name') || "";
-let chatHistory = JSON.parse(localStorage.getItem('jarvis_history') || "[]");
-function setEmo(e){
-    let f=document.getElementById('face'),t=document.getElementById('emo');
-    if(e=='happy'){f.style.filter='hue-rotate(0deg) brightness(1.2)';f.style.boxShadow='0 0 30px #0ff, 0 0 60px #0ff';t.textContent='Emotion: Happy 😄';}
-    else if(e=='sad'){f.style.filter='hue-rotate(200deg) brightness(0.7)';f.style.boxShadow='0 0 20px #0066ff';t.textContent='Emotion: Sad 😔';}
-    else if(e=='angry'){f.style.filter='hue-rotate(-60deg) brightness(1.3)';f.style.boxShadow='0 0 30px #ff0000, 0 0 60px #ff0000';t.textContent='Emotion: Angry 😡';}
-    else if(e=='bored'){f.style.filter='grayscale(1) brightness(0.6)';f.style.boxShadow='0 0 10px #666';t.textContent='Emotion: Bored 🥱';}
-    else{f.style.filter='none';f.style.boxShadow='0 0 30px #0ff, 0 0 60px #0ff';t.textContent='Emotion: Neutral 🤖';}
+// GIVE EVERY PERSON A UNIQUE ID - SAVED IN THEIR PHONE/BROWSER
+let user_id = localStorage.getItem('jarvis_user_id');
+if(!user_id){
+  user_id = 'user_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
+  localStorage.setItem('jarvis_user_id', user_id);
 }
 async function send(){
-    let inp=document.getElementById('inp');let txt=inp.value;if(!txt)return;let box=document.getElementById('box');
-    box.innerHTML+=`<div class="msg user">${txt}</div>`;box.scrollTop=box.scrollHeight;inp.value='';
-    if(txt.toLowerCase().includes("my name is")){
-        userName = txt.split(/my name is/i)[1].trim().split(" ")[0].replace(/[^a-zA-Z]/g,"");
-        localStorage.setItem('jarvis_name', userName);
-    }
-    chatHistory.push({role:"user", text:txt});
-    if(chatHistory.length>10) chatHistory=chatHistory.slice(-10);
-    try{
-        let res=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:txt, name:userName, history:chatHistory})});
-        let d=await res.json();setEmo(d.emotion);
-        if(d.reply.startsWith("OPEN_URL:")){
-            let url=d.reply.replace("OPEN_URL:","").trim();
-            window.open(url,"_blank");
-            d.reply="Opening it for you boss! 🔥";
-        }
-        chatHistory.push({role:"jarvis", text:d.reply});
-        localStorage.setItem('jarvis_history', JSON.stringify(chatHistory));
-        lastJarvisReply=d.reply.toLowerCase();
-        box.innerHTML+=`<div class="msg jarvis">${d.reply}</div>`;box.scrollTop=box.scrollHeight;
-        isSpeaking=true;if(recog) try{recog.stop();}catch(e){}
-        speechSynthesis.cancel();
-        let utter=new SpeechSynthesisUtterance(d.reply);
-        utter.onend=()=>{isSpeaking=false;if(voiceOn) setTimeout(startLoop,800);};
-        speechSynthesis.speak(utter);
-    }catch(e){ box.innerHTML+=`<div class="msg jarvis">Server error: ${e}</div>`; }
+  let input = document.getElementById('msg');
+  let text = input.value.trim();
+  if(!text) return;
+  let chat = document.getElementById('chat');
+  chat.innerHTML += `<div class="user">You: ${text}</div>`;
+  input.value = '';
+  chat.innerHTML += `<div class="jarvis" id="loading">JARVIS is thinking...</div>`;
+  chat.scrollTop = chat.scrollHeight;
+  try{
+    let res = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({message: text, user_id: user_id})});
+    let data = await res.json();
+    document.getElementById('loading').remove();
+    let reply = data.reply || data.response || 'No reply';
+    chat.innerHTML += `<div class="jarvis">JARVIS: ${reply}</div>`;
+  }catch(e){
+    document.getElementById('loading').remove();
+    chat.innerHTML += `<div class="jarvis">JARVIS: Network glitch, try again!</div>`;
+  }
+  chat.scrollTop = chat.scrollHeight;
 }
-function toggleVoice(){
-    voiceOn=!voiceOn;let b=document.getElementById('vbtn');
-    b.textContent=voiceOn?'🎤 VOICE TO VOICE: ON - Listening...':'🎤 VOICE TO VOICE: OFF';b.classList.toggle('active',voiceOn);
-    if(voiceOn){navigator.mediaDevices.getUserMedia({audio:true}).then(()=>{startLoop();}).catch(()=>{alert("Boss, click Allow on mic popup in Chrome!");voiceOn=false;b.textContent='🎤 VOICE TO VOICE: OFF';b.classList.remove('active');});}
-    else{if(recog) try{recog.stop();}catch(e){} speechSynthesis.cancel();isSpeaking=false;}
-}
-function startLoop(){
-    if(!voiceOn || isSpeaking) return;
-    try{recog=new (window.SpeechRecognition||window.webkitSpeechRecognition)();}
-    catch(e){alert("Voice not supported - use Google Chrome boss!");return;}
-    recog.lang='en-US';recog.interimResults=false;recog.continuous=false;recog.start();
-    recog.onresult=(e)=>{if(isSpeaking) return;let heard=e.results[0][0].transcript.trim();if(heard.length<3) return;if(lastJarvisReply.includes(heard.toLowerCase().slice(0,10))) return;document.getElementById('inp').value=heard;send();};
-    recog.onend=()=>{if(voiceOn && !isSpeaking) setTimeout(startLoop,700);};
-    recog.onerror=()=>{if(voiceOn && !isSpeaking) setTimeout(startLoop,700);};
-}
-document.getElementById('inp').addEventListener('keypress',function(e){if(e.key==='Enter'){send();}});
 </script>
 </body>
 </html>
