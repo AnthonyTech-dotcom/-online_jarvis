@@ -18,7 +18,6 @@ def not_found(e):
 def server_error(e):
     return jsonify({'reply': 'JARVIS: Small glitch, try again!'}), 200
 
-# SAVE USERS TO FILE SO RENDER RESTART DOES NOT WIPE MEMORY
 USERS_FILE = "users.json"
 USERS = {}
 try:
@@ -39,9 +38,6 @@ def get_user(user_id, frontend_name=None, frontend_bday=None):
     if user_id not in USERS:
         USERS[user_id] = {"name": None, "birthday": None, "is_programmer": False, "history": []}
     u = USERS[user_id]
-    # Trust phone storage first - it never forgets
-    if frontend_name and not u["name"]:
-        u["name"] = frontend_name
     if frontend_name:
         u["name"] = frontend_name
     if frontend_bday:
@@ -81,7 +77,7 @@ def chat():
 
         low = user_msg.lower().strip()
 
-        # LEARN NAME
+        # LEARN NAME: my name is X / i am X / call me X
         m = re.search(r'(my name is|i am|call me|im)\s+([a-z]+)', low)
         if m:
             name = m.group(2).capitalize()
@@ -92,10 +88,9 @@ def chat():
             save_users()
             if user["is_programmer"]:
                 return jsonify({'reply': 'Hello Boss! My Programmer! My Creator! All systems remember you now, Anthony. Your birthday is 20th March. What are we building today, Boss?', 'user_name': 'Anthony', 'user_birthday': '20th March', 'is_programmer': True}), 200
-            else:
-                return jsonify({'reply': f'Nice to meet you, {name}! I will remember you now. I was built by my programmer Anthony. What do you want to do today, {name}?', 'user_name': name}), 200
+            return jsonify({'reply': f'Nice to meet you, {name}! I will remember you now. I was built by my programmer Anthony. What do you want to do today, {name}?', 'user_name': name}), 200
 
-        # SINGLE WORD NAME LIKE "Anthony"
+        # SINGLE WORD NAME: "Anthony"
         if not user["name"] and len(low.split()) == 1 and low.isalpha() and low not in ["hi","hello","hey","ok","yes","no"]:
             name = low.capitalize()
             user["name"] = name
@@ -107,7 +102,7 @@ def chat():
                 return jsonify({'reply': 'Hello Boss! My Programmer! My Creator! All systems remember you now, Anthony. Your birthday is 20th March. What are we building today, Boss?', 'user_name': 'Anthony', 'user_birthday': '20th March', 'is_programmer': True}), 200
             return jsonify({'reply': f'Nice to meet you, {name}! I will remember you now. I was built by my programmer Anthony.', 'user_name': name}), 200
 
-        # LEARN BIRTHDAY - "remember my birthday is 20th march" / "my birthday is 20th march"
+        # LEARN BIRTHDAY: remember my birthday is 20th march
         bm = re.search(r'birthday is\s+([0-9]{1,2}(st|nd|rd|th)?\s+[a-z]+|[a-z]+\s+[0-9]{1,2})', low)
         if bm:
             bday = bm.group(1)
