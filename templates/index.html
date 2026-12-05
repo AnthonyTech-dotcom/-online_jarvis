@@ -3,25 +3,30 @@
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JARVIS</title>
+<link rel="icon" href="/static/jarvis.png">
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial;background:#ece5dd}
-.header{background:#075e54;color:#fff;padding:12px;display:flex;align-items:center;gap:10px;position:sticky;top:0}
-.avatar{width:40px;height:40px;background:#25d366;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px}
+.header{background:#075e54;color:#fff;padding:10px 12px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:10}
+.avatar{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#25d366;display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden}
+.avatar img{width:100%;height:100%;object-fit:cover}
 .header b{font-size:17px}
 .header small{color:#d0f0da}
-#chat{padding:10px;padding-bottom:80px;min-height:80vh;background-image:url('https://i.imgur.com/8xYkG9X.png');background-color:#ece5dd}
-.msg{max-width:80%;padding:8px 12px;border-radius:8px;margin:6px 0;font-size:15px;line-height:1.4;box-shadow:0 1px 1px #ccc}
+#chat{padding:10px;padding-bottom:90px;min-height:80vh;background-color:#ece5dd}
+.msg{max-width:80%;padding:8px 12px;border-radius:8px;margin:6px 0;font-size:15px;line-height:1.4;box-shadow:0 1px 1px #ccc;word-wrap:break-word}
 .me{background:#dcf8c6;margin-left:auto;border-top-right-radius:0}
 .jarvis{background:#fff;margin-right:auto;border-top-left-radius:0}
-.time{font-size:10px;color:#888;text-align:right}
+.time{font-size:10px;color:#888;text-align:right;margin-top:4px}
 #box{position:fixed;bottom:0;left:0;right:0;background:#f0f0f0;padding:8px;display:flex;gap:6px}
 input{flex:1;padding:12px;border-radius:25px;border:none;font-size:15px;outline:none}
 button{width:50px;height:50px;border-radius:50%;background:#25d366;border:none;color:#fff;font-size:22px}
 </style>
 </head>
 <body>
-<div class="header"><div class="avatar">🤖</div><div><b>J.A.R.V.I.S</b><br><small>online • built by Anthony</small></div></div>
+<div class="header">
+<div class="avatar"><img src="/static/jarvis.png" onerror="this.style.display='none';this.parentElement.innerHTML='🤖';"> </div>
+<div><b>J.A.R.V.I.S</b><br><small>online • built by Anthony</small></div>
+</div>
 <div id="chat"><div class="msg jarvis">Hello! I'm JARVIS, built by my programmer Anthony. What's your name?<div class="time">now</div></div></div>
 <div id="box"><input id="msg" placeholder="Message" onkeypress="if(event.key==='Enter') send()"><button onclick="send()">➤</button></div>
 <script>
@@ -37,7 +42,6 @@ async function send(){
   input.value='';
   let loadId='load'+Date.now();
   chat.innerHTML += `<div class="msg jarvis" id="${loadId}">typing...</div>`;
-  chat.scrollTop=chat.scrollHeight;
   window.scrollTo(0,document.body.scrollHeight);
   try{
     let res=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,user_id:user_id,user_name:localStorage.getItem('jarvis_name'),user_birthday:localStorage.getItem('jarvis_birthday')})});
@@ -45,7 +49,6 @@ async function send(){
     let data;
     try{ data=JSON.parse(txt); }catch(e){ data={reply:txt}; }
     document.getElementById(loadId).remove();
-    // Save name/birthday in phone so JARVIS never forgets
     if(data.user_name){ localStorage.setItem('jarvis_name', data.user_name); }
     if(data.user_birthday){ localStorage.setItem('jarvis_birthday', data.user_birthday); }
     let reply=data.reply||data.response||'No reply';
