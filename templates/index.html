@@ -4,50 +4,57 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JARVIS</title>
 <style>
-body{background:#0a0a0a;color:#fff;font-family:Arial;margin:0;padding:10px}
-h1{color:#00d4ff;text-align:center}
-#chat{max-width:700px;margin:auto;height:70vh;overflow-y:auto;border:1px solid #333;padding:10px;border-radius:10px;background:#111}
-.user{text-align:right;color:#00d4ff;margin:8px}
-.jarvis{text-align:left;color:#fff;margin:8px;background:#222;padding:8px;border-radius:8px}
-#box{max-width:700px;margin:10px auto;display:flex;gap:5px}
-input{flex:1;padding:12px;border-radius:8px;border:none;font-size:16px}
-button{padding:12px 20px;background:#00d4ff;border:none;border-radius:8px;font-weight:bold}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#ece5dd}
+.header{background:#075e54;color:#fff;padding:12px;display:flex;align-items:center;gap:10px;position:sticky;top:0}
+.avatar{width:40px;height:40px;background:#25d366;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px}
+.header b{font-size:17px}
+.header small{color:#d0f0da}
+#chat{padding:10px;padding-bottom:80px;min-height:80vh;background-image:url('https://i.imgur.com/8xYkG9X.png');background-color:#ece5dd}
+.msg{max-width:80%;padding:8px 12px;border-radius:8px;margin:6px 0;font-size:15px;line-height:1.4;box-shadow:0 1px 1px #ccc}
+.me{background:#dcf8c6;margin-left:auto;border-top-right-radius:0}
+.jarvis{background:#fff;margin-right:auto;border-top-left-radius:0}
+.time{font-size:10px;color:#888;text-align:right}
+#box{position:fixed;bottom:0;left:0;right:0;background:#f0f0f0;padding:8px;display:flex;gap:6px}
+input{flex:1;padding:12px;border-radius:25px;border:none;font-size:15px;outline:none}
+button{width:50px;height:50px;border-radius:50%;background:#25d366;border:none;color:#fff;font-size:22px}
 </style>
 </head>
 <body>
-<h1>🤖 J.A.R.V.I.S</h1>
-<div id="chat"><div class="jarvis">Hello! I'm JARVIS, built by my programmer Anthony. What's your name?</div></div>
-<div id="box">
-<input id="msg" placeholder="Type here..." onkeypress="if(event.key==='Enter') send()">
-<button onclick="send()">Send</button>
-</div>
+<div class="header"><div class="avatar">🤖</div><div><b>J.A.R.V.I.S</b><br><small>online • built by Anthony</small></div></div>
+<div id="chat"><div class="msg jarvis">Hello! I'm JARVIS, built by my programmer Anthony. What's your name?<div class="time">now</div></div></div>
+<div id="box"><input id="msg" placeholder="Message" onkeypress="if(event.key==='Enter') send()"><button onclick="send()">➤</button></div>
 <script>
-// GIVE EVERY PERSON A UNIQUE ID - SAVED IN THEIR PHONE/BROWSER
 let user_id = localStorage.getItem('jarvis_user_id');
-if(!user_id){
-  user_id = 'user_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
-  localStorage.setItem('jarvis_user_id', user_id);
-}
+if(!user_id){ user_id = 'user_' + Date.now() + '_' + Math.random().toString(36).slice(2,6); localStorage.setItem('jarvis_user_id', user_id); }
+function getTime(){ let d=new Date(); return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0'); }
 async function send(){
-  let input = document.getElementById('msg');
-  let text = input.value.trim();
+  let input=document.getElementById('msg');
+  let text=input.value.trim();
   if(!text) return;
-  let chat = document.getElementById('chat');
-  chat.innerHTML += `<div class="user">You: ${text}</div>`;
-  input.value = '';
-  chat.innerHTML += `<div class="jarvis" id="loading">JARVIS is thinking...</div>`;
-  chat.scrollTop = chat.scrollHeight;
+  let chat=document.getElementById('chat');
+  chat.innerHTML += `<div class="msg me">${text}<div class="time">${getTime()} ✓✓</div></div>`;
+  input.value='';
+  let loadId='load'+Date.now();
+  chat.innerHTML += `<div class="msg jarvis" id="${loadId}">typing...</div>`;
+  chat.scrollTop=chat.scrollHeight;
+  window.scrollTo(0,document.body.scrollHeight);
   try{
-    let res = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({message: text, user_id: user_id})});
-    let data = await res.json();
-    document.getElementById('loading').remove();
-    let reply = data.reply || data.response || 'No reply';
-    chat.innerHTML += `<div class="jarvis">JARVIS: ${reply}</div>`;
+    let res=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,user_id:user_id,user_name:localStorage.getItem('jarvis_name'),user_birthday:localStorage.getItem('jarvis_birthday')})});
+    let txt=await res.text();
+    let data;
+    try{ data=JSON.parse(txt); }catch(e){ data={reply:txt}; }
+    document.getElementById(loadId).remove();
+    // Save name/birthday in phone so JARVIS never forgets
+    if(data.user_name){ localStorage.setItem('jarvis_name', data.user_name); }
+    if(data.user_birthday){ localStorage.setItem('jarvis_birthday', data.user_birthday); }
+    let reply=data.reply||data.response||'No reply';
+    chat.innerHTML += `<div class="msg jarvis">${reply}<div class="time">${getTime()}</div></div>`;
   }catch(e){
-    document.getElementById('loading').remove();
-    chat.innerHTML += `<div class="jarvis">JARVIS: Network glitch, try again!</div>`;
+    document.getElementById(loadId).remove();
+    chat.innerHTML += `<div class="msg jarvis">Network glitch, try again Boss!<div class="time">${getTime()}</div></div>`;
   }
-  chat.scrollTop = chat.scrollHeight;
+  window.scrollTo(0,document.body.scrollHeight);
 }
 </script>
 </body>
