@@ -143,13 +143,38 @@ User says: {user_msg}"""
         full_prompt = prompt + "\n\nConversation:\n" + "\n".join(user["history"]) + "\n\nJARVIS:"
 
         # --- TRY ALL KEYS + ALL MODELS, SHOW REAL ERROR ---
+        import time
         reply = None
         last_error = ""
         for ki, key in enumerate(KEYS):
             client = make_client(key)
             if not client:
                 continue
-            for model in ['gemini-2.5-flash', 'gemini-2.0-flash']:
+            for model in ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash']:
+                for attempt in range(2):
+                    try:
+                        print(f"Trying Key {ki+1} Model {model} Attempt {attempt+1}...", flush=True)
+                        r = client.models.generate_content(model=model, contents=full_prompt)
+                        reply = r.text if hasattr(r, 'text') else str(r)
+                        print(f"SUCCESS Key {ki+1} Model {model}", flush=True)
+                        break
+                    except Exception as e:
+                        last_error = str(e)
+                        print(f"FAILED Key {ki+1} Model {model}: {e}", flush=True)
+                        if "503" in last_error or "UNAVAILABLE" in last_error or "429" in last_error:
+                            time.sleep(3)
+                            continue
+                        break
+                    if reply:
+                        break
+                if reply:
+                    break
+            if reply:
+                break
+            client = make_client(key)
+            if not client:
+                continue
+            for model in ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash']:
                 try:
                     print(f"Trying Key {ki+1} Model {model}...", flush=True)
                     r = client.models.generate_content(model=model, contents=full_prompt)
