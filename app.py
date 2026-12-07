@@ -149,7 +149,7 @@ User says: {user_msg}"""
             client = make_client(key)
             if not client:
                 continue
-            for model in ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-flash-latest']:
+            for model in ['gemini-2.5-flash', 'gemini-2.0-flash']:
                 try:
                     print(f"Trying Key {ki+1} Model {model}...", flush=True)
                     r = client.models.generate_content(model=model, contents=full_prompt)
