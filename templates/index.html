@@ -5,144 +5,111 @@
 <title>JARVIS - Anthony</title>
 <link rel="icon" href="/static/jarvis.png">
 <style>
-body{background:#0a0a0a;color:#fff;font-family:Arial;margin:0;padding:10px}
-.header{display:flex;align-items:center;gap:12px;max-width:700px;margin:auto;padding:10px 0}
-.avatar{width:55px;height:55px;border-radius:50%;overflow:hidden;background:#00d4ff;display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0;border:2px solid #00d4ff;box-shadow:0 0 15px #00d4ff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0b141a;font-family:Arial,sans-serif;height:100vh;display:flex;flex-direction:column}
+
+/* --- WHATSAPP HEADER LIKE THIS CHAT --- */
+.header{background:#202c33;color:#fff;display:flex;align-items:center;gap:12px;padding:10px 14px}
+.avatar{width:42px;height:42px;border-radius:50%;overflow:hidden;background:#00d4ff;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
 .avatar img{width:100%;height:100%;object-fit:cover}
-.header h1{color:#00d4ff;margin:0;font-size:24px}
-.header p{margin:0;color:#aaa;font-size:13px}
-#controls{max-width:700px;margin:0 auto 8px auto;display:flex;gap:6px}
-.mode-btn{padding:8px 14px;background:#111;color:#00d4ff;border:1px solid #00d4ff;border-radius:20px;cursor:pointer;font-size:13px}
-.mode-btn.active{background:#00d4ff;color:#000}
-#status{max-width:700px;margin:auto;color:#0f0;font-size:12px;text-align:left}
-#chat{max-width:700px;margin:8px auto;height:62vh;overflow-y:auto;border:1px solid #333;padding:10px;border-radius:10px;background:#111}
-.user{text-align:right;color:#00d4ff;margin:8px}
-.jarvis{text-align:left;color:#fff;margin:8px;background:#222;padding:10px;border-radius:8px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
-.jarvis pre{background:#000;border:1px solid #00d4ff;padding:10px;overflow-x:auto;color:#0f0;white-space:pre-wrap;border-radius:6px}
-.time{font-size:10px;color:#888;margin-top:4px}
-#box{max-width:700px;margin:10px auto;display:flex;gap:5px}
-input{flex:1;padding:12px;border-radius:8px;border:none;font-size:16px;background:#222;color:#fff;outline:none}
-button{padding:12px 20px;background:#00d4ff;border:none;border-radius:8px;font-weight:bold;cursor:pointer}
+.header-info{flex:1}
+.header-info h1{font-size:17px;margin:0}
+.header-info p{font-size:12px;color:#00d4ff;margin:0}
+#status{font-size:11px;color:#8696a0}
+
+/* --- CHAT AREA LIKE WHATSAPP --- */
+#chat{flex:1;overflow-y:auto;padding:14px 10px;background:#0b141a;background-image:radial-gradient(#111b21 1px, transparent 1px);background-size:20px 20px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:80%;padding:8px 10px 6px 10px;border-radius:8px;font-size:15px;line-height:1.4;white-space:pre-wrap;word-wrap:break-word;position:relative;box-shadow:0 1px 1px rgba(0,0,0,.3)}
+.msg.jarvis{background:#202c33;color:#e9edef;align-self:flex-start;border-top-left-radius:0}
+.msg.you{background:#005c4b;color:#e9edef;align-self:flex-end;border-top-right-radius:0}
+.msg pre{background:#000;border:1px solid #00d4ff;padding:10px;overflow-x:auto;color:#0f0;white-space:pre-wrap;border-radius:6px;margin:8px 0;font-size:13px}
+.msg .time{font-size:10px;color:#8696a0;text-align:right;margin-top:4px;display:block}
+.msg.you .time{color:#a8c7bb}
+.msg b{color:#00d4ff}
+.msg.you b{color:#fff}
+.date-sep{text-align:center;color:#8696a0;font-size:12px;background:#182229;padding:6px 12px;border-radius:8px;align-self:center;margin:6px 0}
+
+/* --- WHATSAPP INPUT BAR --- */
+#box{background:#202c33;padding:8px;display:flex;gap:8px;align-items:center}
+#msg{flex:1;padding:12px 14px;border-radius:24px;border:none;font-size:16px;background:#2a3942;color:#fff;outline:none}
+#sendBtn{width:48px;height:48px;border-radius:50%;background:#00a884;border:none;color:#fff;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+#sendBtn:active{background:#008069}
+#typing{color:#8696a0;font-size:12px;padding:4px 14px;background:#202c33;display:none}
 </style>
 </head>
 <body>
+
 <div class="header">
-<div class="avatar"><img src="/static/jarvis.png" onerror="this.style.display='none';this.parentElement.innerHTML='🤖';"></div>
-<div><h1>J.A.R.V.I.S</h1><p>online • built by Anthony • Mityana</p></div>
+  <div class="avatar"><img src="/static/jarvis.png" onerror="this.style.display='none';this.parentElement.innerHTML='🤖';"></div>
+  <div class="header-info">
+    <h1>J.A.R.V.I.S</h1>
+    <p id="status">online • built by Anthony • Mityana</p>
+  </div>
 </div>
 
-<div id="controls">
-<button id="voiceBtn" class="mode-btn active" onclick="setMode('voice')">🎤 VOICE MODE</button>
-<button id="textBtn" class="mode-btn" onclick="setMode('text')">⌨️ TYPING MODE</button>
-<button id="voiceToggleBtn" class="mode-btn active" onclick="toggleVoice()">🔊 VOICE: ON</button>
+<div id="chat">
+  <div class="date-sep">TODAY</div>
+  <div class="msg jarvis">Hello Boss. All systems are online and running smooth here in Mityana. What are we tackling today—code, business, or taking over the world?<span class="time">now ✓✓</span></div>
 </div>
-<div id="status">ONLINE - Waiting for Boss...</div>
-
-<div id="chat"><div class="jarvis">Hello Boss. All systems are online and running smooth here in Mityana. What are we tackling today—code, business, or taking over the world?<div class="time">now</div></div></div>
+<div id="typing">JARVIS is typing...</div>
 
 <div id="box">
-<input id="msg" placeholder="Ask Jarvis anything..." onkeypress="if(event.key==='Enter') send()">
-<button onclick="send()">Send</button>
+  <input id="msg" placeholder="Message JARVIS..." autocomplete="off" onkeypress="if(event.key==='Enter') send()">
+  <button id="sendBtn" onclick="send()">➤</button>
 </div>
 
 <script>
 let user_id = localStorage.getItem('jarvis_user_id');
 if(!user_id){ user_id='user_'+Date.now()+'_'+Math.random().toString(36).slice(2,6); localStorage.setItem('jarvis_user_id', user_id); }
 
-let currentMode = 'voice';
-let voiceOn = true;
-
 function getTime(){ let d=new Date(); return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0'); }
-
-// --- VOICE TOGGLE - NEW CORRECTION ---
-function toggleVoice(){
-  voiceOn = !voiceOn;
-  document.getElementById('voiceToggleBtn').innerText = voiceOn ? '🔊 VOICE: ON' : '🔇 VOICE: OFF';
-  document.getElementById('voiceToggleBtn').classList.toggle('active', voiceOn);
-  if(!voiceOn) speechSynthesis.cancel();
-}
-
-// --- SMART SPEAK - NEW CORRECTION: Never says "Done boss code is ready", never speaks code ---
-function speakSmart(text){
-  if(!voiceOn) return;
-  if(text.length > 200) return;
-  if(text.includes('<!DOCTYPE') || text.includes('```') || text.includes('function ') || text.includes('<html') || text.includes('style.css')) return;
-  speak(text);
-}
-function speak(t){
-  if(!voiceOn) return;
-  try{
-    speechSynthesis.cancel();
-    let m = new SpeechSynthesisUtterance(t);
-    m.rate = 0.9;
-    speechSynthesis.speak(m);
-  }catch(e){}
-}
-
-function setMode(mode){
-  currentMode = mode;
-  document.getElementById('voiceBtn').classList.toggle('active', mode==='voice');
-  document.getElementById('textBtn').classList.toggle('active', mode==='text');
-  if(mode==='voice'){ try{ rec.start(); }catch(e){} } else { try{ rec.stop(); }catch(e){} }
-}
 
 async function send(){
   let input=document.getElementById('msg');
   let text=input.value.trim();
   if(!text) return;
-  handleCommand(text);
   input.value='';
+  handleCommand(text);
 }
 
 async function handleCommand(text){
   let chat=document.getElementById('chat');
-  chat.innerHTML += `<div class="user">You: ${text}<div class="time">${getTime()}</div></div>`;
-  let loadId='load'+Date.now();
-  chat.innerHTML += `<div class="jarvis" id="${loadId}">JARVIS is thinking... Generating... please wait, full code takes 20-30 secs... ⏳</div>`;
+  // YOU - right side like WhatsApp, green
+  chat.innerHTML += `<div class="msg you">${text.replace(/</g,'&lt;')}<span class="time">${getTime()} ✓✓</span></div>`;
   chat.scrollTop=chat.scrollHeight;
-  document.getElementById('status').innerText = 'THINKING... Generating...';
+
+  // Show typing...
+  document.getElementById('typing').style.display='block';
+  document.getElementById('status').innerText='typing...';
+  let loadId='load'+Date.now();
+  chat.innerHTML += `<div class="msg jarvis" id="${loadId}">Generating... please wait, full code takes 20-30 secs... ⏳<span class="time">${getTime()}</span></div>`;
+  chat.scrollTop=chat.scrollHeight;
 
   try{
-    // FIXED: 90 sec timeout, not 10 sec
     const controller = new AbortController();
     const timeout = setTimeout(()=>controller.abort(), 90000);
     let res = await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,user_id:user_id,user_name:localStorage.getItem('jarvis_name'),user_birthday:localStorage.getItem('jarvis_birthday')}), signal: controller.signal});
     clearTimeout(timeout);
     let txt = await res.text();
-    if(txt.includes('Bad Gateway') || txt.includes('<!DOCTYPE')) throw new Error('Bad Gateway');
+    if(txt.includes('Bad Gateway')) throw new Error('Bad Gateway');
     let data = JSON.parse(txt);
     document.getElementById(loadId).remove();
+    document.getElementById('typing').style.display='none';
+    document.getElementById('status').innerText='online • built by Anthony • Mityana';
     if(data.user_name) localStorage.setItem('jarvis_name', data.user_name);
     if(data.user_birthday) localStorage.setItem('jarvis_birthday', data.user_birthday);
     let reply = data.reply || 'No reply';
-    // Show code in green boxes
     let safe = reply.replace(/</g,'&lt;').replace(/>/g,'&gt;');
     safe = safe.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre>$2</pre>');
-    chat.innerHTML += `<div class="jarvis">JARVIS: ${safe}<div class="time">${getTime()}</div></div>`;
-    document.getElementById('status').innerText = 'ONLINE - Done Boss';
-    // FIXED: Only speak short replies, never "Done boss code is ready"
-    speakSmart(reply);
-    setTimeout(()=>{ document.getElementById('status').innerText='ONLINE - Waiting for Boss...'; }, 3000);
+    // JARVIS - left side like WhatsApp, grey
+    chat.innerHTML += `<div class="msg jarvis">${safe}<span class="time">${getTime()} ✓✓</span></div>`;
   }catch(e){
     let el=document.getElementById(loadId); if(el) el.remove();
-    // FIXED: No more fake "Render is waking up" - tells truth
-    chat.innerHTML += `<div class="jarvis">Still generating, Boss. The code is long. Wait 30 secs and send the SAME message again - do NOT refresh.<div class="time">${getTime()}</div></div>`;
-    document.getElementById('status').innerText = 'TIMEOUT - TRY AGAIN';
+    document.getElementById('typing').style.display='none';
+    document.getElementById('status').innerText='online • built by Anthony • Mityana';
+    chat.innerHTML += `<div class="msg jarvis">Still generating, Boss. The code is long. Wait 30 secs and send the SAME message again - do NOT refresh.<span class="time">${getTime()}</span></div>`;
   }
   chat.scrollTop=chat.scrollHeight;
-}
-
-// Voice Recognition
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-if(SpeechRecognition){
-  rec = new SpeechRecognition(); rec.continuous = true; rec.lang = 'en-US';
-  rec.onresult = e => {
-    if(currentMode!=='voice') return;
-    const cmd = e.results[e.results.length-1][0].transcript;
-    if(cmd.toLowerCase().includes('jarvis')) handleCommand(cmd);
-  };
-  try{ rec.start(); }catch(e){}
 }
 </script>
 </body>
