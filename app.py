@@ -1,91 +1,156 @@
-import os, time, itertools
-from flask import Flask, request, jsonify, render_template
-from google import genai
+import os, re, json
+from flask import Flask, render_template, request, jsonify
 
 app = Flask(__name__)
 
-# --- KEYS: Accepts BOTH old AIza... and new AQ... keys ---
-API_KEYS = []
-for k in ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"]:
-    v = os.environ.get(k)
-    if v:
-        API_KEYS.append(v.strip())
+client = None
+try:
+    from google import genai
+    client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+    print("Gemini OK")
+except Exception as e:
+    print(f"Gemini failed: {e}")
 
-print(f"Loaded {len(API_KEYS)} Gemini keys")
+@app.errorhandler(404)
+def e404(e):
+    return jsonify({'reply': 'JARVIS is live!'}), 200
 
-key_cycle = itertools.cycle(API_KEYS) if API_KEYS else None
+@app.errorhandler(500)
+def e500(e):
+    return jsonify({'reply': 'Small glitch, try again Boss!'}), 200
 
-MODELS = [
-    "gemini-3.5-flash-lite",
-    "gemini-2.0-flash",
-    "gemini-2.0-flash-lite",
-    "gemini-3.8-flash",
-]
+USERS_FILE = "users.json"
+USERS = {}
+try:
+    if os.path.exists(USERS_FILE):
+        with open(USERS_FILE, "r") as f:
+            USERS = json.load(f)
+except:
+    USERS = {}
 
-user_memory = {}
+def save_users():
+    try:
+        with open(USERS_FILE, "w") as f:
+            json.dump(USERS, f)
+    except:
+        pass
 
-@app.route("/")
-def home():
-    return render_template("index.html")
+def get_user(uid, fname=None, fbday=None):
+    if uid not in USERS:
+        USERS[uid] = {"name": None, "birthday": None, "is_programmer": False, "history": []}
+    u = USERS[uid]
+    if fname: u["name"] = fname
+    if fbday: u["birthday"] = fbday
+    if u["name"] and u["name"].lower() == "anthony":
+        u["is_programmer"] = True
+        u["birthday"] = "20th March"
+    return u
 
-@app.route("/health")
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/health')
 def health():
-    return "OK", 200
+    return jsonify({'status': 'ok'}), 200
 
-@app.route("/api/chat", methods=["POST"])
-@app.route("/ai_chat", methods=["POST"])
+@app.route('/api/chat', methods=['POST'])
+@app.route('/ai_chat', methods=['POST'])
+@app.route('/chat', methods=['POST'])
 def chat():
-    data = request.get_json() or {}
-    # Support both "message" and "msg" from different frontends
-    user_msg = data.get("message", "") or data.get("msg", "")
-    user_msg = user_msg.strip()
-    if not user_msg:
-        return jsonify({"reply": "Say something, Boss!"})
+    try:
+        data = request.get_json(silent=True) or {}
+        user_msg = data.get('message') or data.get('prompt') or data.get('text') or ""
+        user_id = data.get('user_id') or "guest"
+        user = get_user(user_id, data.get('user_name'), data.get('user_birthday'))
+        name = user["name"] or "Boss"
 
-    low = user_msg.lower()
-    if "my name is" in low:
-        name = user_msg.split("my name is")[-1].strip().title()
-        user_memory["name"] = name
-        return jsonify({"reply": f"Nice to meet you, {name}! I will remember you now. I was built by my programmer Anthony. What do you want to do today, {name}?"})
+        if not user_msg:
+            return jsonify({'reply': 'Yes Boss?'}), 200
+        if client is None:
+            return jsonify({'reply': 'Boss, GEMINI_API_KEY is missing in Render!'}), 200
 
-    name = user_memory.get("name", "Boss")
+        low = user_msg.lower().strip()
 
-    # --- CODER MODE PROMPT ---
-    prompt = f"""You are JARVIS, a real coding assistant built by programmer Anthony. User is {name}.
-RULES:
-1. If user asks for code, ALWAYS give FULL complete working code, never say 'On it' or 'I will have it ready' without giving code.
-2. Never give fake placeholder codes like binary codes or 'blueprints ready'.
-3. If user asks for HTML/CSS/JS, give all 3 files in separate code blocks, complete and runnable.
-4. Be helpful like Meta AI, not just movie talk. Give the code FIRST, then explain briefly.
-5. If user says 'show me the codes now', output the code immediately.
-6. Keep friendly tone, call user Boss.
+        m = re.search(r'(my name is|i am|call me|im)\s+([a-z]+)', low)
+        if m:
+            name = m.group(2).capitalize()
+            user["name"] = name
+            if name.lower() == "anthony":
+                user["is_programmer"] = True
+                user["birthday"] = "20th March"
+            save_users()
+            if user["is_programmer"]:
+                return jsonify({'reply': 'Hello Boss! My Programmer! My Creator! All systems remember you now, Anthony. Your birthday is 20th March. What are we building today, Boss?', 'user_name': 'Anthony', 'user_birthday': '20th March', 'is_programmer': True}), 200
+            return jsonify({'reply': f'Nice to meet you, {name}! I will remember you now. I was built by my programmer Anthony.', 'user_name': name}), 200
+
+        if not user["name"] and len(low.split()) == 1 and low.isalpha() and low not in ["hi","hello","hey","ok","yes","no"]:
+            name = low.capitalize()
+            user["name"] = name
+            if name.lower() == "anthony":
+                user["is_programmer"] = True
+                user["birthday"] = "20th March"
+            save_users()
+            if user["is_programmer"]:
+                return jsonify({'reply': 'Hello Boss! My Programmer! My Creator! All systems remember you now, Anthony. Your birthday is 20th March. What are we building today, Boss?', 'user_name': 'Anthony', 'user_birthday': '20th March', 'is_programmer': True}), 200
+            return jsonify({'reply': f'Nice to meet you, {name}! I will remember you now.', 'user_name': name}), 200
+
+        if not user["name"]:
+            return jsonify({'reply': "Hello! I'm JARVIS, built by my programmer Anthony. What's your name, so I can remember you?"}), 200
+
+        # --- PROMPT LIKE META AI - FIXED ---
+        prompt = f"""You are JARVIS, a friendly assistant built by programmer Anthony. User is {name}.
+
+IMPORTANT - WHO IS ANTHONY:
+If {name} is Anthony, he is your PROGRAMMER, CREATOR, and BOSS. He built you in Mityana, Uganda. His birthday is 20th March. Treat him with extra respect. Call him Boss / Creator / Programmer.
+If user is NOT Anthony, say your programmer/creator is Anthony. Do NOT treat them like a programmer unless they say they are one.
+
+RULES - BE LIKE META AI, TAKE PEOPLE AS THEY ARE:
+1. FIRST, CHECK WHAT USER WANTS:
+   - If user says hi / hello / how are you / tells a story / asks a general question / asks for advice / homework / business / life: DO NOT GIVE CODE. Just chat normally, friendly, simple. No coding talk.
+   - ONLY give code if user CLEARLY asks for it: code, website, app, html, python, build, make me a program, show me codes.
+
+2. IF USER IS NOT A CODER (your friends):
+   - Do NOT use coder words like deploy, API, function, debug unless they ask.
+   - Ask them: What do you want to do today? Chat, homework, business ideas, stories, advice?
+   - Explain in simple words, like talking to a normal person, not a programmer.
+   - If they say website but they are not a coder, ask: Do you want me to make you a website? What is it for - your business, school, shop? Don't just dump code on them.
+
+3. IF USER IS A CODER / PROGRAMMER (Anthony):
+   - Then give code FIRST, fast, in 3 separate blocks: one html block, one css block, one javascript block.
+   - KEEP IT SHORT: Each file MAX 50 lines, Total MAX 150 lines, so it never times out.
+   - If user is VAGUE like just website: Ask What type Boss? Blog, Shop, Portfolio, School? and give small 50-line starter in 3 blocks.
+
+4. Never give fake placeholder codes, binary codes, or blueprints ready.
+5. Never say On it or I will have it ready without giving code - if they asked for code.
+6. If user says show me the codes now, output the 3 codes immediately.
+7. Friendly tone, call Anthony Boss. Call other users by their name.
 
 User says: {user_msg}"""
 
-    last_error = ""
-    for model_name in MODELS:
-        for _ in range(len(API_KEYS) if API_KEYS else 1):
-            api_key = next(key_cycle) if key_cycle else None
+        user["history"].append(f"User: {user_msg}")
+        user["history"] = user["history"][-20:]
+        full_prompt = prompt + "\n\nConversation:\n" + "\n".join(user["history"]) + "\n\nJARVIS:"
+
+        reply = None
+        for model in ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash']:
             try:
-                client = genai.Client(api_key=api_key)
-                response = client.models.generate_content(model=model_name, contents=prompt)
-                reply = response.text.strip() if response.text else ""
-                if reply:
-                    return jsonify({"reply": reply})
+                r = client.models.generate_content(model=model, contents=full_prompt)
+                reply = r.text if hasattr(r, 'text') else str(r)
+                break
             except Exception as e:
-                err = str(e)
-                print(f"Model {model_name} failed: {err[:300]}")
-                last_error = err
-                if "404" in err:
-                    break
-                if "429" in err or "503" in err:
-                    time.sleep(2)
-                    continue
+                print(f"Model {model} failed: {e}")
                 continue
+        if not reply:
+            return jsonify({'reply': 'Google is busy, wait 20 seconds and try again!'}), 200
 
-    if "429" in last_error or "quota" in last_error.lower():
-        return jsonify({"reply": "Google free quota is finished for now, Boss. It resets in about 1 hour. Ask Anthony to add another API key."})
-    return jsonify({"reply": "Google is busy, wait 20 seconds and try again!"})
+        user["history"].append(f"JARVIS: {reply}")
+        user["history"] = user["history"][-20:]
+        save_users()
+        return jsonify({'reply': reply, 'user_name': user["name"], 'user_birthday': user["birthday"], 'is_programmer': user["is_programmer"]}), 200
+    except Exception as e:
+        print(f"Error: {e}")
+        return jsonify({'reply': 'Sorry Boss, small glitch, try again!'}), 200
 
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=10000)
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))
