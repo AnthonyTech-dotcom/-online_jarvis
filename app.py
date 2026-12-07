@@ -1,32 +1,26 @@
-import os, time, random, itertools
+import os, time, itertools
 from flask import Flask, request, jsonify, render_template
-import google.generativeai as genai
+from google import genai
 
 app = Flask(__name__)
 
-# ===== FIX 1: MULTIPLE API KEYS = MORE QUOTA =====
-# Add GEMINI_API_KEY, GEMINI_API_KEY_2, GEMINI_API_KEY_3 in Render > Environment
 API_KEYS = []
 for k in ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"]:
     v = os.environ.get(k)
-    if v:
-        API_KEYS.append(v)
+    if v:  # NO prefix check - accepts AIza... AND AQ...
+        API_KEYS.append(v.strip())
 
-if not API_KEYS:
-    print("WARNING: No Gemini API Key found!")
+print(f"Loaded {len(API_KEYS)} Gemini keys")
 
-# Rotate keys
 key_cycle = itertools.cycle(API_KEYS) if API_KEYS else None
 
-# ===== FIX 2: ONLY WORKING MODELS - DELETED 2.5-flash =====
 MODELS = [
-    "gemini-3.5-flash-lite",  # NEW - Google recommends this
+    "gemini-3.5-flash-lite",
     "gemini-2.0-flash",
     "gemini-2.0-flash-lite",
-    "gemini-3.8-flash",       # Last - only 20/day limit
+    "gemini-3.8-flash",
 ]
 
-# Simple memory for name
 user_memory = {}
 
 @app.route("/")
@@ -44,47 +38,38 @@ def chat():
     if not user_msg:
         return jsonify({"reply": "Say something, Boss!"})
 
-    # Remember name
     low = user_msg.lower()
     if "my name is" in low:
         name = user_msg.split("my name is")[-1].strip().title()
         user_memory["name"] = name
-        return jsonify({"reply": f"Nice to meet you, {name}! I will remember you now. I was built by my programmer Anthony. What do you want to do today, {name}?"})
+        return jsonify({"reply": f"Nice to meet you, {name}! I will remember you now. I was built by my programmer Anthony."})
 
     name = user_memory.get("name", "Boss")
-    prompt = f"You are JARVIS, built by programmer Anthony. User is {name}. Reply short, friendly, helpful. User says: {user_msg}"
+    prompt = f"You are JARVIS, built by programmer Anthony. User is {name}. Reply short, friendly. User says: {user_msg}"
 
-    # ===== FIX 3: TRY EACH MODEL + EACH KEY, DON'T HANG =====
     last_error = ""
     for model_name in MODELS:
         for _ in range(len(API_KEYS) if API_KEYS else 1):
             api_key = next(key_cycle) if key_cycle else None
             try:
-                if api_key:
-                    genai.configure(api_key=api_key)
-                model = genai.GenerativeModel(model_name)
-                # Timeout protection - short prompt
-                response = model.generate_content(prompt, request_options={"timeout": 25})
-                reply = response.text.strip()
+                client = genai.Client(api_key=api_key)
+                response = client.models.generate_content(model=model_name, contents=prompt)
+                reply = response.text.strip() if response.text else ""
                 if reply:
                     return jsonify({"reply": reply})
             except Exception as e:
                 err = str(e)
-                print(f"Model {model_name} failed: {err[:200]}")
+                print(f"Model {model_name} failed: {err[:300]}")
                 last_error = err
-                # If 404, skip this model forever in this request
                 if "404" in err:
                     break
-                # If 429, try next key/model immediately
                 if "429" in err or "503" in err:
                     time.sleep(2)
                     continue
-                time.sleep(1)
                 continue
 
-    # If all fail, friendly message, not crash
     if "429" in last_error or "quota" in last_error.lower():
-        return jsonify({"reply": "Google free quota is finished for now, Boss. It resets in about 1 hour. Try again later, or ask Anthony to add another API key."})
+        return jsonify({"reply": "Google free quota is finished for now, Boss. It resets in about 1 hour."})
     return jsonify({"reply": "Google is busy, wait 20 seconds and try again!"})
 
 if __name__ == "__main__":
