@@ -3,13 +3,22 @@ from flask import Flask, render_template, request, jsonify
 
 app = Flask(__name__)
 
-client = None
-try:
-    from google import genai
-    client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
-    print("Gemini OK")
-except Exception as e:
-    print(f"Gemini failed: {e}")
+# --- LOAD ALL GEMINI KEYS (Key 1 + Key 2) ---
+KEYS = []
+for k in ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"]:
+    v = os.environ.get(k)
+    if v and v.strip():
+        KEYS.append(v.strip())
+
+print(f"Loaded {len(KEYS)} Gemini keys")
+
+def make_client(key):
+    try:
+        from google import genai
+        return genai.Client(api_key=key)
+    except Exception as e:
+        print(f"Client failed: {e}")
+        return None
 
 @app.errorhandler(404)
 def e404(e):
@@ -52,7 +61,7 @@ def index():
 
 @app.route('/health')
 def health():
-    return jsonify({'status': 'ok'}), 200
+    return jsonify({'status': 'ok', 'keys': len(KEYS)}), 200
 
 @app.route('/api/chat', methods=['POST'])
 @app.route('/ai_chat', methods=['POST'])
@@ -67,8 +76,8 @@ def chat():
 
         if not user_msg:
             return jsonify({'reply': 'Yes Boss?'}), 200
-        if client is None:
-            return jsonify({'reply': 'Boss, GEMINI_API_KEY is missing in Render!'}), 200
+        if not KEYS:
+            return jsonify({'reply': 'Boss, GEMINI_API_KEY is missing in Render! Go to Render > Environment and add it.'}), 200
 
         low = user_msg.lower().strip()
 
@@ -98,7 +107,7 @@ def chat():
         if not user["name"]:
             return jsonify({'reply': "Hello! I'm JARVIS, built by my programmer Anthony. What's your name, so I can remember you?"}), 200
 
-        # --- PROMPT LIKE META AI - FIXED ---
+        # --- PROMPT LIKE META AI - TAKE PEOPLE AS THEY ARE ---
         prompt = f"""You are JARVIS, a friendly assistant built by programmer Anthony. User is {name}.
 
 IMPORTANT - WHO IS ANTHONY:
@@ -132,24 +141,42 @@ User says: {user_msg}"""
         user["history"] = user["history"][-20:]
         full_prompt = prompt + "\n\nConversation:\n" + "\n".join(user["history"]) + "\n\nJARVIS:"
 
+        # --- TRY ALL KEYS + ALL MODELS, SHOW REAL ERROR ---
         reply = None
-        for model in ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash']:
-            try:
-                r = client.models.generate_content(model=model, contents=full_prompt)
-                reply = r.text if hasattr(r, 'text') else str(r)
-                break
-            except Exception as e:
-                print(f"Model {model} failed: {e}")
+        last_error = ""
+        for ki, key in enumerate(KEYS):
+            client = make_client(key)
+            if not client:
                 continue
+            for model in ['gemini-2.0-flash', 'gemini-1.5-flash']:
+                try:
+                    print(f"Trying Key {ki+1} Model {model}...", flush=True)
+                    r = client.models.generate_content(model=model, contents=full_prompt)
+                    reply = r.text if hasattr(r, 'text') else str(r)
+                    print(f"SUCCESS Key {ki+1} Model {model}", flush=True)
+                    break
+                except Exception as e:
+                    last_error = str(e)
+                    print(f"FAILED Key {ki+1} Model {model}: {e}", flush=True)
+                    continue
+            if reply:
+                break
+
         if not reply:
-            return jsonify({'reply': 'Google is busy, wait 20 seconds and try again!'}), 200
+            print(f"ALL FAILED: {last_error}", flush=True)
+            # Show real reason to user so we can fix it
+            if "429" in last_error or "quota" in last_error.lower() or "exceeded" in last_error.lower():
+                return jsonify({'reply': 'Boss, my free Google quota is finished for now. It resets soon, or add a new GEMINI_API_KEY_2 in Render from a different Gmail and I will switch automatically.'}), 200
+            if "API key" in last_error or "API_KEY_INVALID" in last_error:
+                return jsonify({'reply': 'Boss, my GEMINI_API_KEY in Render is wrong/expired. Make a new one at aistudio.google.com/apikey and replace it.'}), 200
+            return jsonify({'reply': f'Real Google error: {last_error[:300]}'}), 200
 
         user["history"].append(f"JARVIS: {reply}")
         user["history"] = user["history"][-20:]
         save_users()
         return jsonify({'reply': reply, 'user_name': user["name"], 'user_birthday': user["birthday"], 'is_programmer': user["is_programmer"]}), 200
     except Exception as e:
-        print(f"Error: {e}")
+        print(f"Error: {e}", flush=True)
         return jsonify({'reply': 'Sorry Boss, small glitch, try again!'}), 200
 
 if __name__ == '__main__':
