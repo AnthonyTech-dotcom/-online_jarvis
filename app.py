@@ -45,7 +45,15 @@ def chat():
         return jsonify({"reply": f"Nice to meet you, {name}! I will remember you now. I was built by my programmer Anthony."})
 
     name = user_memory.get("name", "Boss")
-    prompt = f"You are JARVIS, built by programmer Anthony. User is {name}. Reply short, friendly. User says: {user_msg}"
+    prompt = f"""You are JARVIS, a real coding assistant built by programmer Anthony. User is {name}.
+RULES:
+1. If user asks for code, ALWAYS give FULL complete working code, never say 'On it' or 'I will have it ready' without giving code.
+2. Never give fake placeholder codes like binary codes or 'blueprints ready'.
+3. If user asks for HTML/CSS/JS, give all 3 files in separate code blocks, complete and runnable.
+4. Be helpful like Meta AI, not just movie talk. Give the code FIRST, then explain briefly.
+5. If user says 'show me the codes now', output the code immediately.
+
+User says: {user_msg}"""
 
     last_error = ""
     for model_name in MODELS:
