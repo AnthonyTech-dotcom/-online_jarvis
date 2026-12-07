@@ -15,7 +15,8 @@ print(f"Loaded {len(KEYS)} Gemini keys")
 def make_client(key):
     try:
         from google import genai
-        return genai.Client(api_key=key)
+        from google.genai import types
+        return genai.Client(api_key=key, http_options=types.HttpOptions(api_version='v1beta'))
     except Exception as e:
         print(f"Client failed: {e}")
         return None
