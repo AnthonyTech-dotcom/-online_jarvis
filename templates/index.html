@@ -1,82 +1,144 @@
 <!DOCTYPE html>
 <html>
 <head>
-<title>JARVIS - Anthony's AI</title>
+<title>JARVIS - Dual Mode + Gemini</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-body{background:#000;color:#00f2ff;font-family:monospace;margin:0;padding:10px}
-h2{text-align:center}
-#chatBox{border:1px solid #00f2ff;height:60vh;overflow-y:auto;padding:10px;background:#001010;margin:10px auto;max-width:800px;white-space:pre-wrap;word-wrap:break-word}
-.msg{margin:10px 0;padding:8px;border-bottom:1px solid #033}
-.you{color:#fff}
-.jarvis{color:#00f2ff}
-pre{background:#000;border:1px solid #00f2ff;padding:10px;overflow-x:auto;color:#0f0;white-space:pre-wrap}
-#inputRow{display:flex;max-width:800px;margin:auto;gap:5px}
-#textInput{flex:1;padding:12px;background:#000;color:#00f2ff;border:1px solid #00f2ff;font-size:16px}
-button{padding:12px 20px;background:#00f2ff;color:#000;border:none;cursor:pointer;font-weight:bold}
-#status{text-align:center;color:#0f0;margin:5px}
+body{background:#000;color:#00f2ff;font-family:monospace;margin:0}
+#hud{border:2px solid #00f2ff;width:85vw;height:55vh;margin:2vh auto;position:relative;box-shadow:0 0 30px #00f2ff}
+video{width:100%;height:100%;object-fit:cover}
+#overlay{position:absolute;top:0;left:0;width:100%;height:100%}
+.face-box{position:absolute;border:2px solid #0f0;box-shadow:0 0 10px #0f0}
+#controls{text-align:center;margin:10px}
+.mode-btn{padding:10px 25px;margin:5px;border:1px solid #00f2ff;background:#000;color:#00f2ff;cursor:pointer;font-size:16px}
+.mode-btn.active{background:#00f2ff;color:#000;box-shadow:0 0 15px #00f2ff}
+#panel{display:flex;justify-content:space-between;width:85vw;margin:auto;gap:10px}
+.box{border:1px solid #00f2ff;padding:10px;width:48%;background:rgba(0,242,255,0.05)}
+#chatBox{height:220px;overflow-y:auto;background:#001010;padding:8px;margin-bottom:8px;text-align:left;white-space:pre-wrap;word-wrap:break-word}
+#chatBox pre{background:#000;border:1px solid #00f2ff;padding:8px;overflow-x:auto;color:#0f0;white-space:pre-wrap}
+#textInput{width:70%;padding:8px;background:#000;color:#00f2ff;border:1px solid #00f2ff}
+#voiceToggle{margin-top:8px}
+@media(max-width:768px){ #panel{flex-direction:column;width:95vw} .box{width:100%} #hud{width:95vw;height:40vh} #textInput{width:60%} }
 </style>
 </head>
 <body>
-<h2>J A R V I S // ANTHONY'S AI</h2>
-<div id="status">ONLINE - Mityana</div>
-<div id="chatBox"><div class="msg jarvis"><b>JARVIS:</b> Hello Boss. All systems are online and running smooth here in Mityana. What are we tackling today—code, business, or taking over the world?</div></div>
-<div id="inputRow">
-<input id="textInput" placeholder="Type: code for me a blog website...">
-<button onclick="sendText()">SEND</button>
+<h2 style="text-align:center">J A R V I S // DUAL MODE + GEMINI</h2>
+<div id="controls">
+<button id="voiceBtn" class="mode-btn active" onclick="setMode('voice')">🎤 VOICE MODE</button>
+<button id="textBtn" class="mode-btn" onclick="setMode('text')">⌨️ TYPING MODE</button>
+<button id="voiceToggleBtn" class="mode-btn" onclick="toggleVoice()">🔊 VOICE: ON</button>
 </div>
-
+<div id="hud"><video id="video" autoplay playsinline muted></video><div id="overlay"></div></div>
+<div id="panel">
+<div class="box"><b>STATUS:</b><div id="status">INITIALIZING...</div><b>EMOTION:</b><div id="emotion">-</div><div id="heard" style="margin-top:10px;color:#0f0"></div><div id="voiceStatus" style="margin-top:8px;color:#0f0">Voice replies: ON - short replies only</div></div>
+<div class="box"><div id="chatBox"><div><b>JARVIS:</b> Hello Boss. All systems are online and running smooth here in Mityana. What are we tackling today—code, business, or taking over the world?</div></div><input id="textInput" placeholder="Type here: who is Iron Man?"><button class="mode-btn" onclick="sendText()">SEND</button><button class="mode-btn" onclick="speak('Yes boss?')">🔊 TEST VOICE</button></div>
+</div>
+<script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
 <script>
-const chatBox = document.getElementById('chatBox');
-const textInput = document.getElementById('textInput');
-const statusEl = document.getElementById('status');
+let currentMode='voice';
+let voiceOn = true;
+const video=document.getElementById('video'), overlay=document.getElementById('overlay');
+const voiceBtn=document.getElementById('voiceBtn'), textBtn=document.getElementById('textBtn');
+const chatBox=document.getElementById('chatBox'), textInput=document.getElementById('textInput');
 
-function addChat(who, msg){
-  const div = document.createElement('div');
-  div.className = 'msg ' + (who==='YOU' ? 'you' : 'jarvis');
-  // Show code blocks nicely
-  let html = msg.replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre>$2</pre>');
-  div.innerHTML = `<b>${who}:</b> ${html}`;
+// --- VOICE TOGGLE - FIXED ---
+function toggleVoice(){
+  voiceOn = !voiceOn;
+  document.getElementById('voiceToggleBtn').innerText = voiceOn ? '🔊 VOICE: ON' : '🔇 VOICE: OFF';
+  document.getElementById('voiceStatus').innerText = voiceOn ? 'Voice replies: ON - short replies only' : 'Voice replies: OFF';
+  if(!voiceOn) speechSynthesis.cancel();
+}
+
+// --- SMART SPEAK: Only short replies, NEVER long code ---
+function speakSmart(text){
+  if(!voiceOn) return;
+  // Don't speak if it's code
+  if(text.length > 200) return;
+  if(text.includes('<!DOCTYPE') || text.includes('```') || text.includes('function ') || text.includes('<html')) return;
+  speak(text);
+}
+
+function speak(t){
+  if(!voiceOn) return;
+  try{
+    speechSynthesis.cancel();
+    let m=new SpeechSynthesisUtterance(t);
+    m.rate=0.9;
+    speechSynthesis.speak(m);
+  }catch(e){}
+}
+
+// Camera + Socket
+let socket;
+try{
+  socket=io();
+  navigator.mediaDevices.getUserMedia({video:true}).then(s=>{video.srcObject=s;}).catch(()=>{});
+  setInterval(()=>{
+    if(!video.videoWidth) return;
+    const c=document.createElement('canvas');c.width=video.videoWidth;c.height=video.videoHeight;c.getContext('2d').drawImage(video,0,0);
+    try{socket.emit('frame',{image:c.toDataURL('image/jpeg',0.6)});}catch(e){}
+  },300);
+  socket.on('face_result',d=>{
+    overlay.innerHTML='';
+    d.faces.forEach(f=>{let div=document.createElement('div');div.className='face-box';div.style.left=f.x+'px';div.style.top=f.y+'px';div.style.width=f.w+'px';div.style.height=f.h+'px';overlay.appendChild(div);});
+    document.getElementById('status').innerText=d.faces.length?`ACCESS GRANTED`:"LOCKED";
+    document.getElementById('emotion').innerText=d.emotion.toUpperCase();
+  });
+}catch(e){}
+
+function setMode(mode){
+  currentMode=mode;
+  voiceBtn.classList.toggle('active',mode==='voice');
+  textBtn.classList.toggle('active',mode==='text');
+  addChat("SYSTEM",mode==='voice'?"Switched to VOICE MODE - Say JARVIS...":"Switched to TYPING MODE - Type commands");
+  try{ if(mode==='voice') rec.start(); else rec.stop(); }catch(e){}
+}
+
+function addChat(who,msg){
+  const div=document.createElement('div');
+  let safe = msg.replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  safe = safe.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre>$2</pre>');
+  div.innerHTML=`<div><b>${who}:</b> ${safe}</div>`;
   chatBox.appendChild(div);
-  chatBox.scrollTop = chatBox.scrollHeight;
+  chatBox.scrollTop=chatBox.scrollHeight;
   return div;
 }
 
-async function sendText(){
-  const msg = textInput.value.trim();
-  if(!msg) return;
-  addChat('YOU', msg);
-  textInput.value = '';
-  const thinking = addChat('JARVIS', 'Generating... please wait, full code takes 20-30 secs... ⏳');
-  statusEl.innerText = 'THINKING... DO NOT RESEND';
+async function handleCommand(cmd){
+  const origCmd = cmd;
+  cmd=cmd.toLowerCase();
+  addChat("YOU", origCmd);
+  document.getElementById('heard').innerText=`Heard: ${origCmd}`;
+  if(cmd.includes('open youtube')){ speak("Opening YouTube boss"); window.open('https://youtube.com','_blank'); addChat("JARVIS","Opened YouTube"); return; }
+  if(cmd.includes('open google')){ speak("Opening Google"); window.open('https://google.com','_blank'); addChat("JARVIS","Opened Google"); return; }
+  if(cmd.includes('time')){ let t=new Date().toLocaleTimeString(); speak(`It is ${t}`); addChat("JARVIS",t); return; }
 
+  const thinking = addChat("JARVIS","Thinking... Generating... please wait, full code takes 20-30 secs... ⏳");
   try{
-    // Wait up to 90 seconds - NOT 10 seconds like before
     const controller = new AbortController();
-    const timeout = setTimeout(()=>controller.abort(), 90000);
-
-    const res = await fetch('/api/chat', {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({message: msg}),
-      signal: controller.signal
-    });
+    const timeout = setTimeout(()=>controller.abort(), 90000); // 90 sec, not 10 sec
+    let res = await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:origCmd}), signal: controller.signal});
     clearTimeout(timeout);
-    const data = await res.json();
+    let data = await res.json();
     thinking.remove();
-    addChat('JARVIS', data.reply || 'No reply');
-    // Speak it (short part only)
-    try{ speechSynthesis.speak(new SpeechSynthesisUtterance('Done Boss, code is ready')); }catch(e){}
-    statusEl.innerText = 'ONLINE - Mityana';
+    addChat("JARVIS", data.reply);
+    // FIXED: Only speak short replies, never say "Done boss code is ready"
+    speakSmart(data.reply);
   }catch(e){
     thinking.remove();
-    addChat('JARVIS', 'Still generating, Boss. The code is long. Wait 30 secs and send the SAME message again - do NOT refresh. If it still fails, Render really is asleep.');
-    statusEl.innerText = 'TIMEOUT - TRY AGAIN';
+    addChat("JARVIS","Still generating, Boss. The code is long. Wait 30 secs and send the SAME message again - do NOT refresh.");
   }
 }
-textInput.addEventListener('keypress', e=>{ if(e.key==='Enter') sendText(); });
-function speak(t){ speechSynthesis.speak(new SpeechSynthesisUtterance(t)); }
+
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null;
+if(SpeechRecognition){
+  rec=new SpeechRecognition();rec.continuous=true;rec.lang='en-US';
+  rec.onresult=e=>{ if(currentMode!=='voice')return; const cmd=e.results[e.results.length-1][0].transcript; if(cmd.toLowerCase().includes('jarvis')) handleCommand(cmd); };
+  try{ rec.start(); }catch(e){}
+}
+function sendText(){ let cmd=textInput.value.trim(); if(!cmd)return; handleCommand(cmd); textInput.value=''; }
+textInput.addEventListener('keypress',e=>{ if(e.key==='Enter') sendText(); });
 </script>
 </body>
 </html>
