@@ -1,4 +1,4 @@
-import os, re, json, time
+import os, re, json
 from flask import Flask, render_template, request, jsonify
 
 app = Flask(__name__)
@@ -15,6 +15,7 @@ def make_client(key):
     try:
         from google import genai
         from google.genai import types
+        # v1beta is REQUIRED - v1 gives 404 for new models
         return genai.Client(api_key=key, http_options=types.HttpOptions(api_version='v1beta'))
     except Exception as e:
         print(f"Client failed: {e}", flush=True)
@@ -81,6 +82,7 @@ def chat():
 
         low = user_msg.lower().strip()
 
+        # --- FAST PATH: Name saving does NOT call Gemini, so Susan gets instant reply ---
         m = re.search(r'(my name is|i am|call me|im)\s+([a-z]+)', low)
         if m:
             name = m.group(2).capitalize()
@@ -140,9 +142,9 @@ User says: {user_msg}"""
         user["history"] = user["history"][-20:]
         full_prompt = prompt + "\n\nConversation:\n" + "\n".join(user["history"]) + "\n\nJARVIS:"
 
-        # --- NEW 2026 MODELS - 3.8 FIRST, OLD ONES REMOVED ---
-        MODELS = ['gemini-3.8-flash', 'gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']
-
+        # --- FAST: 2 models only, 1 try each, NO sleep - matches new index.html 120s timeout ---
+        # This fixes Susan bug: before it slept 3s x 4 models x 2 tries = 48s, frontend gave up
+        MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash-lite']
         reply = None
         last_error = ""
         for ki, key in enumerate(KEYS):
@@ -150,22 +152,17 @@ User says: {user_msg}"""
             if not client:
                 continue
             for model in MODELS:
-                for attempt in range(2):
-                    try:
-                        print(f"Trying Key {ki+1} Model {model} Attempt {attempt+1}...", flush=True)
-                        r = client.models.generate_content(model=model, contents=full_prompt)
-                        reply = r.text if hasattr(r, 'text') else str(r)
-                        print(f"SUCCESS Key {ki+1} Model {model}", flush=True)
-                        break
-                    except Exception as e:
-                        last_error = str(e)
-                        print(f"FAILED Key {ki+1} Model {model}: {e}", flush=True)
-                        if "503" in last_error or "UNAVAILABLE" in last_error or "429" in last_error or "quota" in last_error.lower():
-                            time.sleep(3)
-                            continue
-                        break
-                    if reply:
-                        break
+                try:
+                    print(f"Trying Key {ki+1} Model {model}...", flush=True)
+                    r = client.models.generate_content(model=model, contents=full_prompt)
+                    reply = r.text if hasattr(r, 'text') else str(r)
+                    print(f"SUCCESS Key {ki+1} Model {model}", flush=True)
+                    break
+                except Exception as e:
+                    last_error = str(e)
+                    print(f"FAILED Key {ki+1} Model {model}: {e}", flush=True)
+                    # NO sleep - try next model instantly, so we stay under frontend timeout
+                    continue
                 if reply:
                     break
             if reply:
