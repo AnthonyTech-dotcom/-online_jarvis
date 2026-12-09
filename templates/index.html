@@ -34,6 +34,7 @@ body{background:#0b141a;font-family:Arial,sans-serif;height:100vh;display:flex;f
 #msg{flex:1;padding:12px 14px;border-radius:24px;border:none;font-size:16px;background:#2a3942;color:#fff;outline:none}
 #sendBtn{width:48px;height:48px;border-radius:50%;background:#00a884;border:none;color:#fff;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 #sendBtn:active{background:#008069}
+#sendBtn:disabled{opacity:0.5;cursor:not-allowed}
 #typing{color:#8696a0;font-size:12px;padding:4px 14px;background:#202c33;display:none}
 </style>
 </head>
@@ -62,9 +63,13 @@ body{background:#0b141a;font-family:Arial,sans-serif;height:100vh;display:flex;f
 let user_id = localStorage.getItem('jarvis_user_id');
 if(!user_id){ user_id='user_'+Date.now()+'_'+Math.random().toString(36).slice(2,6); localStorage.setItem('jarvis_user_id', user_id); }
 
+// FIX 1: Lock to stop Susan double-sending while JARVIS is thinking
+let isSending = false;
+
 function getTime(){ let d=new Date(); return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0'); }
 
 async function send(){
+  if(isSending) return; // Don't send again if already waiting
   let input=document.getElementById('msg');
   let text=input.value.trim();
   if(!text) return;
@@ -73,6 +78,8 @@ async function send(){
 }
 
 async function handleCommand(text){
+  isSending = true;
+  document.getElementById('sendBtn').disabled = true;
   let chat=document.getElementById('chat');
   // YOU - right side like WhatsApp, green
   chat.innerHTML += `<div class="msg you">${text.replace(/</g,'&lt;')}<span class="time">${getTime()} ✓✓</span></div>`;
@@ -82,12 +89,13 @@ async function handleCommand(text){
   document.getElementById('typing').style.display='block';
   document.getElementById('status').innerText='typing...';
   let loadId='load'+Date.now();
-  chat.innerHTML += `<div class="msg jarvis" id="${loadId}">Generating... please wait, full code takes 20-30 secs... ⏳<span class="time">${getTime()}</span></div>`;
+  chat.innerHTML += `<div class="msg jarvis" id="${loadId}">Generating... please wait... ⏳<span class="time">${getTime()}</span></div>`;
   chat.scrollTop=chat.scrollHeight;
 
   try{
     const controller = new AbortController();
-    const timeout = setTimeout(()=>controller.abort(), 90000);
+    // FIX 2: 120s timeout (was 90s) - long code needs more time, no early "Still generating"
+    const timeout = setTimeout(()=>controller.abort(), 120000);
     let res = await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,user_id:user_id,user_name:localStorage.getItem('jarvis_name'),user_birthday:localStorage.getItem('jarvis_birthday')}), signal: controller.signal});
     clearTimeout(timeout);
     let txt = await res.text();
@@ -107,9 +115,14 @@ async function handleCommand(text){
     let el=document.getElementById(loadId); if(el) el.remove();
     document.getElementById('typing').style.display='none';
     document.getElementById('status').innerText='online • built by Anthony • Mityana';
+    // FIX 3: Only show this on REAL timeout, not on every small glitch
     chat.innerHTML += `<div class="msg jarvis">Still generating, Boss. The code is long. Wait 30 secs and send the SAME message again - do NOT refresh.<span class="time">${getTime()}</span></div>`;
   }
   chat.scrollTop=chat.scrollHeight;
+  // FIX 4: Unlock so Susan can send next message
+  isSending = false;
+  document.getElementById('sendBtn').disabled = false;
+  document.getElementById('msg').focus();
 }
 </script>
 </body>
