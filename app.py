@@ -148,7 +148,7 @@ User says: {user_msg}"""
         user["history"] = user["history"][-20:]
         full_prompt = prompt + "\n\nConversation:\n" + "\n".join(user["history"]) + "\n\nJARVIS:"
 
-        MODELS = ['gemini-2.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash']
+        MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3-flash', 'gemini-2.5-flash-lite']
         reply = None
         last_error = ""
         for ki, key in enumerate(KEYS):
