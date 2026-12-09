@@ -1,24 +1,25 @@
-import os, re, json
+import os, re, json, time
 from flask import Flask, render_template, request, jsonify
 
 app = Flask(__name__)
 
-# --- LOAD ALL GEMINI KEYS (Key 1 + Key 2) ---
+# --- LOAD ALL GEMINI KEYS (Key 1 + Key 2 + Key 3) ---
 KEYS = []
 for k in ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"]:
     v = os.environ.get(k)
     if v and v.strip():
         KEYS.append(v.strip())
 
-print(f"Loaded {len(KEYS)} Gemini keys")
+print(f"Loaded {len(KEYS)} Gemini keys", flush=True)
 
 def make_client(key):
     try:
         from google import genai
         from google.genai import types
+        # v1beta is REQUIRED - v1 gives 404 for all new models
         return genai.Client(api_key=key, http_options=types.HttpOptions(api_version='v1beta'))
     except Exception as e:
-        print(f"Client failed: {e}")
+        print(f"Client failed: {e}", flush=True)
         return None
 
 @app.errorhandler(404)
@@ -142,15 +143,14 @@ User says: {user_msg}"""
         user["history"] = user["history"][-20:]
         full_prompt = prompt + "\n\nConversation:\n" + "\n".join(user["history"]) + "\n\nJARVIS:"
 
-        # --- TRY ALL KEYS + ALL MODELS, SHOW REAL ERROR ---
-        import time
+        # --- TRY ALL KEYS + ALL MODELS + AUTO-RETRY ON 503/429 ---
         reply = None
         last_error = ""
         for ki, key in enumerate(KEYS):
             client = make_client(key)
             if not client:
                 continue
-            for model in ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash']:
+            for model in ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash']:
                 for attempt in range(2):
                     try:
                         print(f"Trying Key {ki+1} Model {model} Attempt {attempt+1}...", flush=True)
@@ -161,7 +161,8 @@ User says: {user_msg}"""
                     except Exception as e:
                         last_error = str(e)
                         print(f"FAILED Key {ki+1} Model {model}: {e}", flush=True)
-                        if "503" in last_error or "UNAVAILABLE" in last_error or "429" in last_error:
+                        # 503 = busy, 429 = quota - wait 3 sec and retry automatically
+                        if "503" in last_error or "UNAVAILABLE" in last_error or "429" in last_error or "quota" in last_error.lower():
                             time.sleep(3)
                             continue
                         break
@@ -171,30 +172,15 @@ User says: {user_msg}"""
                     break
             if reply:
                 break
-            client = make_client(key)
-            if not client:
-                continue
-            for model in ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash']:
-                try:
-                    print(f"Trying Key {ki+1} Model {model}...", flush=True)
-                    r = client.models.generate_content(model=model, contents=full_prompt)
-                    reply = r.text if hasattr(r, 'text') else str(r)
-                    print(f"SUCCESS Key {ki+1} Model {model}", flush=True)
-                    break
-                except Exception as e:
-                    last_error = str(e)
-                    print(f"FAILED Key {ki+1} Model {model}: {e}", flush=True)
-                    continue
-            if reply:
-                break
 
         if not reply:
             print(f"ALL FAILED: {last_error}", flush=True)
-            # Show real reason to user so we can fix it
             if "429" in last_error or "quota" in last_error.lower() or "exceeded" in last_error.lower():
                 return jsonify({'reply': 'Boss, my free Google quota is finished for now. It resets soon, or add a new GEMINI_API_KEY_2 in Render from a different Gmail and I will switch automatically.'}), 200
             if "API key" in last_error or "API_KEY_INVALID" in last_error:
                 return jsonify({'reply': 'Boss, my GEMINI_API_KEY in Render is wrong/expired. Make a new one at aistudio.google.com/apikey and replace it.'}), 200
+            if "503" in last_error or "UNAVAILABLE" in last_error:
+                return jsonify({'reply': 'Google is a bit busy right now, wait 10 seconds and ask me again, Boss!'}), 200
             return jsonify({'reply': f'Real Google error: {last_error[:300]}'}), 200
 
         user["history"].append(f"JARVIS: {reply}")
