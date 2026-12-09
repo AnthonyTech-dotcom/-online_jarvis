@@ -3,7 +3,6 @@ from flask import Flask, render_template, request, jsonify
 
 app = Flask(__name__)
 
-# --- LOAD ALL GEMINI KEYS (Key 1 + Key 2 + Key 3) ---
 KEYS = []
 for k in ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"]:
     v = os.environ.get(k)
@@ -16,7 +15,6 @@ def make_client(key):
     try:
         from google import genai
         from google.genai import types
-        # v1beta is REQUIRED - v1 gives 404 for all new models
         return genai.Client(api_key=key, http_options=types.HttpOptions(api_version='v1beta'))
     except Exception as e:
         print(f"Client failed: {e}", flush=True)
@@ -109,7 +107,6 @@ def chat():
         if not user["name"]:
             return jsonify({'reply': "Hello! I'm JARVIS, built by my programmer Anthony. What's your name, so I can remember you?"}), 200
 
-        # --- PROMPT LIKE META AI - TAKE PEOPLE AS THEY ARE ---
         prompt = f"""You are JARVIS, a friendly assistant built by programmer Anthony. User is {name}.
 
 IMPORTANT - WHO IS ANTHONY:
@@ -143,14 +140,16 @@ User says: {user_msg}"""
         user["history"] = user["history"][-20:]
         full_prompt = prompt + "\n\nConversation:\n" + "\n".join(user["history"]) + "\n\nJARVIS:"
 
-        # --- TRY ALL KEYS + ALL MODELS + AUTO-RETRY ON 503/429 ---
+        # --- NEW 2026 MODELS - 3.8 FIRST, OLD ONES REMOVED ---
+        MODELS = ['gemini-3.8-flash', 'gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']
+
         reply = None
         last_error = ""
         for ki, key in enumerate(KEYS):
             client = make_client(key)
             if not client:
                 continue
-            for model in ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash']:
+            for model in MODELS:
                 for attempt in range(2):
                     try:
                         print(f"Trying Key {ki+1} Model {model} Attempt {attempt+1}...", flush=True)
@@ -161,7 +160,6 @@ User says: {user_msg}"""
                     except Exception as e:
                         last_error = str(e)
                         print(f"FAILED Key {ki+1} Model {model}: {e}", flush=True)
-                        # 503 = busy, 429 = quota - wait 3 sec and retry automatically
                         if "503" in last_error or "UNAVAILABLE" in last_error or "429" in last_error or "quota" in last_error.lower():
                             time.sleep(3)
                             continue
