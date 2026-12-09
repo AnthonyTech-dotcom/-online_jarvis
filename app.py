@@ -15,7 +15,6 @@ def make_client(key):
     try:
         from google import genai
         from google.genai import types
-        # v1beta is REQUIRED - v1 gives 404 for new models
         return genai.Client(api_key=key, http_options=types.HttpOptions(api_version='v1beta'))
     except Exception as e:
         print(f"Client failed: {e}", flush=True)
@@ -72,6 +71,9 @@ def chat():
         data = request.get_json(silent=True) or {}
         user_msg = data.get('message') or data.get('prompt') or data.get('text') or ""
         user_id = data.get('user_id') or "guest"
+        # NEW: If frontend says "new person", create a fresh user_id for this person
+        if data.get('new_person'):
+            user_id = data.get('new_person_id') or user_id
         user = get_user(user_id, data.get('user_name'), data.get('user_birthday'))
         name = user["name"] or "Boss"
 
@@ -82,18 +84,30 @@ def chat():
 
         low = user_msg.lower().strip()
 
-        # --- FAST PATH: Name saving does NOT call Gemini, so Susan gets instant reply ---
-        m = re.search(r'(my name is|i am|call me|im)\s+([a-z]+)', low)
-        if m:
-            name = m.group(2).capitalize()
-            user["name"] = name
-            if name.lower() == "anthony":
-                user["is_programmer"] = True
-                user["birthday"] = "20th March"
-            save_users()
-            if user["is_programmer"]:
-                return jsonify({'reply': 'Hello Boss! My Programmer! My Creator! All systems remember you now, Anthony. Your birthday is 20th March. What are we building today, Boss?', 'user_name': 'Anthony', 'user_birthday': '20th March', 'is_programmer': True}), 200
-            return jsonify({'reply': f'Nice to meet you, {name}! I will remember you now. I was built by my programmer Anthony.', 'user_name': name}), 200
+        # --- NEW: "I am X / My name is X / I am not Susan, I am John" ALWAYS switches person ---
+        # This is how many people on ONE laptop can each be remembered
+        # \b stops "him who" -> "Who" bug
+        m = re.search(r'\b(my name is|i am|call me|i\'m|im)\b\s+([a-z]+)', low)
+        # Also handle: "i am not susan, i am john" -> take LAST name
+        m2 = re.findall(r'\b(?:my name is|i am|call me|i\'m|im)\b\s+([a-z]+)', low)
+        if m2:
+            # Take last name mentioned = the real new person
+            new_name = m2[-1].capitalize()
+            # Don't treat "i am asking / i am happy / i am going" as a name
+            if new_name.lower() not in ["asking","happy","going","tired","fine","good","ok","not","here","back","done","ready","sorry","sure"]:
+                # If it's a different person, switch and CLEAR old history
+                if user["name"] != new_name:
+                    user["name"] = new_name
+                    user["history"] = []
+                    if new_name.lower() == "anthony":
+                        user["is_programmer"] = True
+                        user["birthday"] = "20th March"
+                    else:
+                        user["is_programmer"] = False
+                    save_users()
+                    if new_name.lower() == "anthony":
+                        return jsonify({'reply': 'Hello Boss! My Programmer! My Creator! All systems remember you now, Anthony. Your birthday is 20th March. What are we building today, Boss?', 'user_name': 'Anthony', 'user_birthday': '20th March', 'is_programmer': True}), 200
+                    return jsonify({'reply': f'Oh! Hi {new_name}! Now I know it is you, not {name}. I will remember you now. What do you want to do today, {new_name}?', 'user_name': new_name}), 200
 
         if not user["name"] and len(low.split()) == 1 and low.isalpha() and low not in ["hi","hello","hey","ok","yes","no"]:
             name = low.capitalize()
@@ -119,22 +133,14 @@ RULES - BE LIKE META AI, TAKE PEOPLE AS THEY ARE:
 1. FIRST, CHECK WHAT USER WANTS:
    - If user says hi / hello / how are you / tells a story / asks a general question / asks for advice / homework / business / life: DO NOT GIVE CODE. Just chat normally, friendly, simple. No coding talk.
    - ONLY give code if user CLEARLY asks for it: code, website, app, html, python, build, make me a program, show me codes.
-
 2. IF USER IS NOT A CODER (your friends):
    - Do NOT use coder words like deploy, API, function, debug unless they ask.
-   - Ask them: What do you want to do today? Chat, homework, business ideas, stories, advice?
    - Explain in simple words, like talking to a normal person, not a programmer.
-   - If they say website but they are not a coder, ask: Do you want me to make you a website? What is it for - your business, school, shop? Don't just dump code on them.
-
 3. IF USER IS A CODER / PROGRAMMER (Anthony):
    - Then give code FIRST, fast, in 3 separate blocks: one html block, one css block, one javascript block.
-   - KEEP IT SHORT: Each file MAX 50 lines, Total MAX 150 lines, so it never times out.
-   - If user is VAGUE like just website: Ask What type Boss? Blog, Shop, Portfolio, School? and give small 50-line starter in 3 blocks.
-
-4. Never give fake placeholder codes, binary codes, or blueprints ready.
-5. Never say On it or I will have it ready without giving code - if they asked for code.
-6. If user says show me the codes now, output the 3 codes immediately.
-7. Friendly tone, call Anthony Boss. Call other users by their name.
+   - KEEP IT SHORT: Each file MAX 50 lines, Total MAX 150 lines.
+4. Never give fake placeholder codes.
+5. Friendly tone, call Anthony Boss. Call other users by their name. ALWAYS use their name {name} in reply.
 
 User says: {user_msg}"""
 
@@ -142,9 +148,7 @@ User says: {user_msg}"""
         user["history"] = user["history"][-20:]
         full_prompt = prompt + "\n\nConversation:\n" + "\n".join(user["history"]) + "\n\nJARVIS:"
 
-        # --- FAST: 2 models only, 1 try each, NO sleep - matches new index.html 120s timeout ---
-        # This fixes Susan bug: before it slept 3s x 4 models x 2 tries = 48s, frontend gave up
-        MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash-lite']
+        MODELS = ['gemini-2.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash']
         reply = None
         last_error = ""
         for ki, key in enumerate(KEYS):
@@ -161,7 +165,6 @@ User says: {user_msg}"""
                 except Exception as e:
                     last_error = str(e)
                     print(f"FAILED Key {ki+1} Model {model}: {e}", flush=True)
-                    # NO sleep - try next model instantly, so we stay under frontend timeout
                     continue
                 if reply:
                     break
